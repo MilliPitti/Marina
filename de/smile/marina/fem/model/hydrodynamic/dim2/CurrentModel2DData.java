@@ -39,7 +39,7 @@ import java.util.*;
 /**
  * ModelDatas for shallow water equations
  *
- * @version 4.10.3
+ * @version 4.12.2
  * @author Peter Milbradt
  */
 public class CurrentModel2DData extends SurfaceWaterModelData {
@@ -207,7 +207,7 @@ public class CurrentModel2DData extends SurfaceWaterModelData {
     public static double absoluteRauheitsHoehe2Strickler(double Rz, double depth) {
         final double nonZeroDepth = Math.max(1.E-3, depth);
         final double nonZeroRz = Math.max(1.E-6, Rz);
-        return Math.max(1., 17.72 / Math.pow(nonZeroDepth, .1 / 6.) * Math.log10(14.84 * nonZeroDepth / nonZeroRz));
+        return Math.max(1., 17.72 / Math.pow(nonZeroDepth, 1. / 6.) * Math.log10(14.84 * nonZeroDepth / nonZeroRz));
     }
 
     /**
@@ -224,9 +224,9 @@ public class CurrentModel2DData extends SurfaceWaterModelData {
             return Nikuradse2Strickler(k_s);
         }else if(depth<0.5){
             double lambda = (0.5-depth)/0.4;
-            return lambda * Nikuradse2Strickler(k_s) + (1-lambda) * Math.max(1., 17.72 / Math.pow(depth, .1 / 6.) * Math.log10(14.84 * depth / nonZerok_s));
+            return lambda * Nikuradse2Strickler(k_s) + (1-lambda) * Math.max(1., 17.72 / Math.pow(depth, 1. / 6.) * Math.log10(14.84 * depth / nonZerok_s));
         }
-        return Math.max(1., 17.72 / Math.pow(depth, .1 / 6.) * Math.log10(14.84 * depth / nonZerok_s));
+        return Math.max(1., 17.72 / Math.pow(depth, 1. / 6.) * Math.log10(14.84 * depth / nonZerok_s));
     }
 
     /**

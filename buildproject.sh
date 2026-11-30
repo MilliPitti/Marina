@@ -4,6 +4,10 @@ set -euo pipefail
 PROJECT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$PROJECT_DIR"
 
+# --- Sauberer Zustand ---
+rm -rf bin generated-src dist
+mkdir -p bin dist
+
 # Generate JAXB classes before compilation so MarinaXML bindings are up to date.
 ./generate_jaxb.sh
 

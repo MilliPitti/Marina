@@ -48,7 +48,7 @@ import javax.xml.bind.*;
  * and Coriolis force. This model uses finite element methods to solve the governing equations,
  * and it supports various boundary conditions and initial conditions.
  * 
- * @version 4.12.1
+ * @version 4.12.2
  * @author Peter Milbradt
  */
 public class CurrentModel2D extends SurfaceWaterModel {
@@ -652,10 +652,9 @@ public class CurrentModel2D extends SurfaceWaterModel {
                 final double w1_lambda = 1. - cmd.totaldepth / halfWATT;
                 synchronized (cmd) {
                     // kuenstliches Versickern [m/s] auf trockenen Elementen: baut Restfilme h < halfWATT ab, die ohne Nachbarn
-                    // mit Wasser sonst stehen bleiben (1e-7 m/s = 0.36 mm/h). Flaechenanteil ele.area/3 wie bei den uebrigen
+                    // mit Wasser sonst stehen bleiben (5e-8 m/s = 0.18 mm/h, Groessenordnung der Verdunstung an Sommertagen). Flaechenanteil ele.area/3 wie bei den uebrigen
                     // reta-Beitraegen, reta wird im Zeitschritt durch lumpedMass = Summe(area/3) geteilt.
-                    // infiltrationRate wirkt nicht hier, sondern einmal je Knoten ueber source_dhdt im Zeitschritt.
-                    cmd.reta -= 1.E-7 * w1_lambda * ele.area / 3.;
+                    cmd.reta -= 5.E-8 * w1_lambda * ele.area / 3.;
                 }
             }
 
@@ -1015,14 +1014,14 @@ public class CurrentModel2D extends SurfaceWaterModel {
                                 + (cmd.u * udx + cmd.v * udy)
                                 // Coriolis
                                 - cmd.v * Coriolis
-                                // bottom friction, der Term Math.sqrt(1+dzdx*dzdx) beruecksichtigt die Oberflaechenvergroeßerung des geneigten Bodens bzgl. der ebenen Elementausdehnung
-                                + cmd.bottomFrictionCoefficient * cmd.u * Math.sqrt(1+dzdx*dzdx) / nonZeroTotalDepth
+                                // bottom friction, der Term Math.sqrt(1 + dzdx*dzdx + dzdy*dzdy) beruecksichtigt die Oberflaechenvergroeßerung des geneigten Bodens bzgl. der ebenen Elementausdehnung
+                                + cmd.bottomFrictionCoefficient * cmd.u * Math.sqrt(1 + dzdx*dzdx + dzdy*dzdy) / nonZeroTotalDepth
                                 // wind
                                 - cmd.tau_windx / cmd.rho / nonZeroTotalDepth * cmd.wlambda
                                 // Radiationstresses
                                 + (dsxxdx + dsxydy) / cmd.rho / nonZeroTotalDepth * cmd.wlambda
                                 // KopplungsTerm aus der Herleitung der Formulierung von q -> v
-                                - cmd.u / nonZeroTotalDepth * cureq1_mean * wlambda // Verbesserung in der Dammbruchsimulation / wlamda scaled nonZeroTotalDepth against Null, if the node dries out // Peter 06.03.26 Vorzeichen gedreht
+                                + cmd.u / nonZeroTotalDepth * cureq1_mean * wlambda // Verbesserung in der Dammbruchsimulation / wlamda scaled nonZeroTotalDepth against Null, if the node dries out // Peter 06.03.26 Vorzeichen gedreht
                 ;
                 cureq2_mean += 1. / 3. * (cmd.dudt + terms_u[j]);
 
@@ -1036,14 +1035,14 @@ public class CurrentModel2D extends SurfaceWaterModel {
                                 + (cmd.u * vdx + cmd.v * vdy)
                                 // Coriolis
                                 + cmd.u * Coriolis
-                                // bottom friction, der Term Math.sqrt(1+dzdy*dzdy) beruecksichtigt die Oberflaechenvergroeßerung des geneigten Bodens bzgl. der ebenen Elementausdehnung
-                                + cmd.bottomFrictionCoefficient * cmd.v * Math.sqrt(1+dzdy*dzdy) / nonZeroTotalDepth
+                                // bottom friction, der Term Math.sqrt(1 + dzdx*dzdx + dzdy*dzdy) beruecksichtigt die Oberflaechenvergroeßerung des geneigten Bodens bzgl. der ebenen Elementausdehnung
+                                + cmd.bottomFrictionCoefficient * cmd.v * Math.sqrt(1 + dzdx*dzdx + dzdy*dzdy) / nonZeroTotalDepth
                                 // wind
                                 - cmd.tau_windy / cmd.rho / nonZeroTotalDepth * cmd.wlambda
                                 // Radiationstresses
                                 + (dsxydx + dsyydy) / cmd.rho / nonZeroTotalDepth * cmd.wlambda
                                 // CouplingTerm from the derivation of the Formulation q -> v
-                                - cmd.v / nonZeroTotalDepth * cureq1_mean * wlambda // Improvement in the dam break simulation cmd.wlamda scaled nonZeroTotalDepth against Null, if the node dries out // Peter 06.03.26 Vorzeichen gedreht
+                                + cmd.v / nonZeroTotalDepth * cureq1_mean * wlambda // Improvement in the dam break simulation cmd.wlamda scaled nonZeroTotalDepth against Null, if the node dries out // Peter 06.03.26 Vorzeichen gedreht
                 ;
                 cureq3_mean += 1. / 3. * (cmd.dvdt + terms_v[j]);
             }
@@ -1078,17 +1077,14 @@ public class CurrentModel2D extends SurfaceWaterModel {
             //     rH_j = -A*terms_eta[j]/3                                   (gelumpter Anteil, Massenaenderung)
             //          - A/12 * sum_{l!=j} (gl_jl*teff[l] - teff[j])         (Austauschanteil Galerkin + SUPG)
             // supg ist hier der SUPG-Knotenwert je Flaeche (ohne ele.area) und auf dem Element summenfrei
-            // (sum_j koeffmat[j][k] = 0). Er geht in zwei Kombinationen mit terms_eta ein:
+            // (sum_j koeffmat[j][k] = 0). Er geht mit terms_eta in die Austauschgroesse ein:
             //     teff[l] = terms_eta[l] + 4*supg[l]   Austausch: fuer gl = 1 ergibt der Austausch exakt
             //                                          Galerkin-Nebendiagonale plus A*supg[j]
             //                                          (sum_{l!=j}(supg[l]-supg[j]) = -3*supg[j])
-            //     tdir[l] = terms_eta[l] - 3*supg[l]   Richtung: rH_l = -A/3*(terms_eta[l] - 3*supg[l]) bei gl = 1,
-            //                                          tdir[l] < 0 heisst also "l will steigen" inkl. Stabilisierung
             // Der Austauschanteil wird mit den Knotenbenetzungen g umverteilt, die Elementsumme bleibt exakt
             // -A/3 * sum(terms_eta), die Masse ist also erhalten.
             final double[] rH = new double[3];
             final double[] teff = new double[3];
-            final double[] tdir = new double[3];
             final double[] xchg = new double[3];
             final double[] g = new double[3];
             double gsum = 0., gxchg = 0.;
@@ -1101,11 +1097,9 @@ public class CurrentModel2D extends SurfaceWaterModel {
                                                 + koeffmat[j][2] * depth_mean * cureq3_mean * g[j]
                                                 + koeffmat[j][2] * v_mean * cureq1_mean);
                 teff[j] = terms_eta[j] + 4. * supg;
-                tdir[j] = terms_eta[j] - 3. * supg;
             }
             for (int j = 0; j < 3; j++) {
                 final CurrentModel2DData cmd = cmds[j];
-                // final double wlambda = g[j];
 
                 double x = 0.;
                 for (int l = 0; l < 3; l++) {
@@ -1116,9 +1110,11 @@ public class CurrentModel2D extends SurfaceWaterModel {
                     if (eleCurrentData.iwatt != 0) {
                         // ---- Entkopplung ueber die verbindende Wassersaeule ----
                         // Der Nebendiagonalanteil ist ein Massentransfer entlang der Kante (j,l) mit Quelle s und Ziel t:
-                        //   l will steigen (tdir[l] < 0): Wasser kommt bei l an und breitet sich zu j aus -> s = l, t = j
-                        //   l will fallen:                 Wasser verlaesst l, j liefert nach              -> s = j, t = l
-                        final boolean rises = tdir[l] < 0;
+                        //   teff[l] < 0: Wasser kommt bei l an und breitet sich zu j aus -> s = l, t = j
+                        //   teff[l] > 0: Wasser verlaesst l, j liefert nach              -> s = j, t = l
+                        // Geschaltet wird auf teff[l], weil gl genau diese Groesse multipliziert: gl wechselt dort, wo
+                        // teff[l] = 0 ist, das Produkt gl*teff[l] bleibt also stetig (wie ein Upwind-Fluss).
+                        final boolean rises = teff[l] < 0;
                         final CurrentModel2DData src = rises ? cmds[l] : cmd;
                         final CurrentModel2DData tgt = rises ? cmd : cmds[l];
                         // Verbindende Wassersaeule: Wasserspiegel der Quelle ueber dem hoeheren Boden der Kante
@@ -1143,11 +1139,25 @@ public class CurrentModel2D extends SurfaceWaterModel {
                 xchg[j] = x;
                 gxchg += g[j] * x;
             }
+            // Begrenzung des Austauschanteils auf das vorhandene Wasser: ein Knoten kann ueber den Austausch nur so viel
+            // abgeben, wie er selbst benetzt ist (cmd.wlambda, nicht flood). Sonst entzieht vor allem der SUPG-Anteil
+            // trockenen Knoten an steilen Nass-trocken-Kanten Wasser, das sie nicht haben; setWaterLevel schneidet die
+            // negative Tiefe ab und das bei den nassen Nachbarn angekommene Wasser ist dann neu erzeugt.
+            // Der gestrichene Entzug wird den empfangenden Knoten anteilig abgezogen, die Elementsumme bleibt null.
+            double xpos = 0., xcut = 0.;
             for (int j = 0; j < 3; j++) {
-                rH[j] = -ele.area * terms_eta[j] / 3.;
-                if (gsum > 0.) {
-                    rH[j] += g[j] * (xchg[j] - gxchg / gsum);
+                xchg[j] = (gsum > 0.) ? g[j] * (xchg[j] - gxchg / gsum) : 0.;
+                if (xchg[j] < 0.) {
+                    final double cut = cmds[j].w1_lambda * xchg[j];
+                    xchg[j] -= cut;
+                    xcut += cut;
+                } else {
+                    xpos += xchg[j];
                 }
+            }
+            final double xscale = (xcut < 0. && xpos > 0.) ? Math.max(0., (xpos + xcut) / xpos) : 1.;
+            for (int j = 0; j < 3; j++) {
+                rH[j] = -ele.area * terms_eta[j] / 3. + ((xchg[j] > 0.) ? xscale * xchg[j] : xchg[j]);
             }
 
             for (int j = 0; j < 3; j++) {
@@ -1476,14 +1486,14 @@ public class CurrentModel2D extends SurfaceWaterModel {
         }
         // ** Nikuradse-Beiwerte
         // Kornrauheit fuer grain Friction (ks= 2 bis 3*d50 in Gaia/Telemac)
-        final double ks_grain_effective = 2. * d50; // Peter 03.06.25 von 2 auf 3 gesetzt
+        final double ks_grain_effective = 3. * d50;
 
         // dune rougness van Rijn 1993
         double ks_dune = 0.; // in [m]
         double duneLength = 0.01;
         if (sedimentmodeldata != null) {
             duneLength = Math.sqrt(sedimentmodeldata.duneLengthX * sedimentmodeldata.duneLengthX + sedimentmodeldata.duneLengthY * sedimentmodeldata.duneLengthY);
-            final double lambda = Math.min(1., duneLength/(4.*dof.meanEdgeLength)); // Verringerung der Rauheit aus Duehnen, wenn das Netz die Duene mit 4 Stuetzstellen selbst Abbilden kann
+            final double lambda = Math.min(1., duneLength/(8.*dof.meanEdgeLength)); // Verringerung der Rauheit aus Duehnen, wenn das Netz 8 Stuetzstellen zur Abbildung der Duene nutzt
             // ToDo vielleicht vorher noch das Skalarprodukt mit dem Geschwindigkeitsvektor bilden um Lambda weiter zu verrringern
             ks_dune = (1. - lambda) * 1.1 * 0.7 *sedimentmodeldata.duneHeight * (1.-Math.exp(-25*sedimentmodeldata.duneHeight/Math.max(0.01, duneLength)));
         }
@@ -2521,7 +2531,7 @@ public class CurrentModel2D extends SurfaceWaterModel {
                 source_dhdt -= gwdata.source;
             } else {
                 source_dhdt -= infiltrationRate;
-                source_dhdt -= 1.E-6 * (1. - cmd.puddleLambda); // Versickern in Pfuezen, nur ohne Grundwasserkopplung
+                source_dhdt -= 5.E-8 * (1. - cmd.puddleLambda); // Verdunsten in Pfuetzen (5e-8 m/s = 4.3 mm/d), nur ohne Grundwasserkopplung
             }
             reta += source_dhdt;
 

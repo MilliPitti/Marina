@@ -48,7 +48,7 @@ import javax.xml.bind.*;
  * and Coriolis force. This model uses finite element methods to solve the governing equations,
  * and it supports various boundary conditions and initial conditions.
  * 
- * @version 4.12.2
+ * @version 4.12.3
  * @author Peter Milbradt
  */
 public class CurrentModel2D extends SurfaceWaterModel {
@@ -651,7 +651,7 @@ public class CurrentModel2D extends SurfaceWaterModel {
                 final CurrentModel2DData cmd = cmds[j];
                 final double w1_lambda = 1. - cmd.totaldepth / halfWATT;
                 synchronized (cmd) {
-                    // kuenstliches Versickern [m/s] auf trockenen Elementen: baut Restfilme h < halfWATT ab, die ohne Nachbarn
+                    // kuenstliches Verdunstung [m/s] auf trockenen Elementen: baut Restfilme h < halfWATT ab, die ohne Nachbarn
                     // mit Wasser sonst stehen bleiben (5e-8 m/s = 0.18 mm/h, Groessenordnung der Verdunstung an Sommertagen). Flaechenanteil ele.area/3 wie bei den uebrigen
                     // reta-Beitraegen, reta wird im Zeitschritt durch lumpedMass = Summe(area/3) geteilt.
                     cmd.reta -= 5.E-8 * w1_lambda * ele.area / 3.;
@@ -993,7 +993,8 @@ public class CurrentModel2D extends SurfaceWaterModel {
                 final double vw = cmd.wlambda * cmd.v;
                 terms_eta[j] = cmd.totaldepth * (uwdx + vwdy) + (uw * depthdx + vw * depthdy);
                 // terms_eta[j] = cmd.totaldepth * (udx + vdy) + (cmd.u * depthdx + cmd.v * depthdy);
-                cureq1_mean += 1. / 3. * (cmd.detadt + terms_eta[j]);
+                // Knotenbeitrag zum Elementfehler mit der Benetzung max(flood, wlambda) gewichtet.
+                cureq1_mean += 1. / 3. * (cmd.detadt + terms_eta[j]) * (flood > cmd.wlambda ? flood : cmd.wlambda);
             }
 
             // Residuum der Kontigleichung fuer Folgemodelle bereitstellen (Sekundaerstroemung im SedimentModel2D)

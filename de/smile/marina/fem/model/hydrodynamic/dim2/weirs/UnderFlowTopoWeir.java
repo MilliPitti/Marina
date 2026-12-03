@@ -89,7 +89,7 @@ public class UnderFlowTopoWeir extends UnderFlowWeir {
             double c=0.89;
             double hw = Math.max(0.,h_mean + sluiceLevel);
             double rd = Math.max(0.,dof.z+h)/Math.max(CurrentModel2D.WATT,dof.z+h_mean);
-            double v = (2./3.*mue * c * Math.sqrt(2.* PhysicalParameters.G +hw))  * rd;
+            double v = (2./3.*mue * c * Math.sqrt(2.* PhysicalParameters.G * hw))  * rd;
             if(Math.hypot(cmd.u, cmd.v)>v){
                 double fac = v/Math.hypot(cmd.u, cmd.v);
                 cmd.u *= fac;

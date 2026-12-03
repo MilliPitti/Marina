@@ -38,7 +38,7 @@ import java.util.ArrayList;
 /** abstrakte Oberklasse zu CurrentModel2D und ..3D
  *
  * @author milbradt
- * @version 3.13.5
+ * @version 4.12.4
  */
 public abstract class SurfaceWaterModel extends TimeDependentFEApproximation implements FEModel, TicadModel, TimeDependentModel {
 
@@ -58,9 +58,10 @@ public abstract class SurfaceWaterModel extends TimeDependentFEApproximation imp
     
     static protected double Coriolis = 0.0001;	// Coriolisbeiwert 2*Omega*sin(phi)
     // Omega=2*pi/T mit T=86400s periode der Erddrehung
-    // phi geographische Breite ca.54,5 fuer Ostsee und Nordfriesland
+    // phi geographische Breite: die Vorgabe 1.e-4 1/s entspricht phi = ca. 43,4 Grad;
+    // fuer Ostsee und Nordfriesland (ca. 54,5 Grad) sind es 1.19e-4 1/s - ueber <Latitude> setzen
     
-    protected double infiltrationRate = 0.; // 1.e-5; // initial infilration rate of fine sand
+    protected double infiltrationRate = 0.; // Vorgabe 0 (keine Versickerung); Anhaltswert fuer Feinsand 1.e-5 m/s
     protected static final double SqrtFrom2 = Math.sqrt(2.);
 
     public static double WATT = 0.01;

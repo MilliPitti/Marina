@@ -51,7 +51,7 @@ import javax.vecmath.Point2d;
 /**
  *
  * @author Peter Milbradt
- * @version 3.0
+ * @version 4.12.4
  */
 public class SoilModel3DData extends SedimentModel2DData {
     private static int id = NO_MODEL_DATA;
@@ -86,22 +86,29 @@ public class SoilModel3DData extends SedimentModel2DData {
         return null;
     }
 
-    public void timeStep(double time, double dt) {
+    /**
+     * @param time Modellzeit [s] (hydrodynamisch; Zeitstempel der Schichten)
+     * @param dt Zeitschritt des Modells [s]
+     * @param morphFactor Morphologiefaktor: die Sohle und damit die Auflast entwickeln sich in der Morphologiezeit,
+     *                    die Konsolidierung laeuft deshalb mit dt * morphFactor
+     */
+    public void timeStep(double time, double dt, double morphFactor) {
         update(time + dt);
         /**
-         * Schichten kompremieren mit dt als Zeitschritt
+         * Schichten kompremieren mit dt * morphFactor als Zeitschritt
          */
+        final double dtMorph = dt * morphFactor;
         if (layerValues.size() > 1) {
             double gewicht = 0.;
             double zOben = layerValues.get(layerValues.size() - 1).zl;
             for (int i = layerValues.size() - 2; i >= 0; i--) {
                 LayerValues layer = layerValues.get(i);
-                gewicht += (zOben - layer.zl) * (1. - layer.porosity) * PhysicalParameters.RHO_SEDIM;
-                final double kappa = getPermeabilityBear1972(layer.d50, layer.porosity) * PhysicalParameters.KINVISCOSITY_WATER / PhysicalParameters.G;
+                gewicht += (layer.zl - zOben) * (1. - layer.porosity) * PhysicalParameters.RHO_SEDIM; // Auflast, positiv: zl ist Tiefe, die tiefere Schicht hat das groeszere zl
+                final double kappa = getPermeabilityBear1972(layer.d50 * 1000., layer.porosity) * PhysicalParameters.KINVISCOSITY_WATER / PhysicalParameters.G; // d50 in [mm]; kappa = intrinsische Permeabilitaet in [m**2]
                 final double so = layer.initialSorting * (1. - layer.d50 / layer.dmax) * (1. - layer.dmin / layer.d50) * layer.k; // Sorting
-                final double consolidatedPorosity = 0.25 / (1. + so * Math.sqrt(layer.wc));
+                final double consolidatedPorosity = n_trapez / (1. + so * Math.sqrt(layer.wc));
                 final double consolidation = Math.min(1., consolidatedPorosity / layer.porosity);
-                layer.porosity -= dt * kappa * wc * gewicht * (1. - consolidation);
+                layer.porosity -= dtMorph * kappa * wc * gewicht * (1. - consolidation);
                 layer.porosity = Math.max(layer.porosity, 1.01 * consolidatedPorosity);
                 layer.consolidation = Math.min(1., consolidatedPorosity / layer.porosity);
                 zOben = layer.zl;

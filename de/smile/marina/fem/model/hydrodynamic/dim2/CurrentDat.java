@@ -29,7 +29,7 @@ import de.smile.marina.io.SmileIO;
 
 /**
  * @author Peter Milbradt
- * @version 3.15.7
+ * @version 4.12.4
  */
 public class CurrentDat{
     
@@ -66,7 +66,7 @@ public class CurrentDat{
     public int start3DSatz=0;
     
     public double watt = 0.01;
-    public double infiltrationRate = 0.; // default value 1.e-5 for fine sand
+    public double infiltrationRate = 0.; // Vorgabe 0 (keine Versickerung); Anhaltswert fuer Feinsand 1.e-5 m/s
     
     public double speedUp = 1;
     

@@ -38,7 +38,7 @@ import de.smile.xml.marina.TSuspendedLoadFormula;
 /**
  * Data for control of the depth integrated sediment model
  *
- * @version 4.1.0
+ * @version 4.12.4
  * @author Peter Milbradt
  */
 public class SedimentDat {
@@ -86,6 +86,7 @@ public class SedimentDat {
             if(bedLoadFormulation.value().equals("Wilson_1966"))        this.bl =  new BedLoad2DWilson_1966();
             if(bedLoadFormulation.value().equals("Wiberg_Smith_1989"))  this.bl =  new BedLoad2DWiberg_Smith_1989();
             if(bedLoadFormulation.value().equals("EngelundHansen"))   this.bl =  new BedLoad2DEngelundHansen();
+            if(bedLoadFormulation.value().equals("EngelundHansen_1967")) this.bl = new BedLoad2DEngelundHansen67();
             if(bedLoadFormulation.value().equals("EngelundHansen67"))   this.bl =  new BedLoad2DEngelundHansen67();
             if(bedLoadFormulation.value().equals("EngelundHansen72"))   this.bl =  new BedLoad2DEngelundHansen72();
             if(bedLoadFormulation.value().equals("CamenenLarson2005"))  this.bl =  new BedLoad2DCL2005();

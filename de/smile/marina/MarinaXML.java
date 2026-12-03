@@ -442,13 +442,13 @@ public class MarinaXML {
                             } else {
                                 try {
                                     currentdat.constantStrickler = checkPositiveRoughness(configuration.getCurrentModel3D().getBottomFriction().getManningStrickler().getConstant(), "k_st");
+                                    currentdat.constantNikuradse = CurrentModel2DData.Strickler2Nikuradse(currentdat.constantStrickler);
                                     System.out.println("konstante Rauhigkeitsbeiwerte nach Manning-Strickler im Gebiet: kst= " + currentdat.constantStrickler);
                                 } catch (Exception e) {
                                     System.out.println("konstante Rauhigkeitsbeiwerte nach Manning-Strickler im Gebiet: kst= " + currentdat.constantStrickler);
                                 }
                             }
-                        }
-                        if (configuration.getCurrentModel3D().getBottomFriction().getNikuradse() != null) {
+                        } else if (configuration.getCurrentModel3D().getBottomFriction().getNikuradse() != null) {
                             currentdat.bottomFriction = CurrentDat.BottomFriction.Nikuradse;
                             if (configuration.getCurrentModel3D().getBottomFriction().getNikuradse().getTriangleMesh() != null) {
                                 if (configuration.getCurrentModel3D().getBottomFriction().getNikuradse().getTriangleMesh().getFileType() == TMeshFileType.SYS_DAT_FILE) {
@@ -461,6 +461,7 @@ public class MarinaXML {
                             } else {
                                 try {
                                     currentdat.constantNikuradse = checkPositiveRoughness(configuration.getCurrentModel3D().getBottomFriction().getNikuradse().getConstant(), "k_s");
+                                    currentdat.constantStrickler = CurrentModel2DData.Nikuradse2Strickler(currentdat.constantNikuradse);
                                     System.out.println("konstante Rauhigkeitsbeiwerte nach Nikuradse im Gebiet: ks= " + currentdat.constantNikuradse);
                                 } catch (Exception e) {
                                     System.out.println("konstante Rauhigkeitsbeiwerte nach Nikuradse im Gebiet: ks= " + currentdat.constantNikuradse);
@@ -487,8 +488,7 @@ public class MarinaXML {
                     currentmodel3D.setStartTime(startTime);
 
                     // Sollen Startwerte initialisiert werden ?
-                    double Cwaterlevel = 0.0;
-                    boolean Cwaterlevelset = false;
+                    boolean constantWaterLevelSet = false;
                     if( configuration.getCurrentModel3D().getInitialCondition() != null ) {
                         // Ist eine Startdatei vorhanden ?
                         if( configuration.getCurrentModel3D().getInitialCondition().getStartFromResult() != null ) {
@@ -517,7 +517,9 @@ public class MarinaXML {
 
                             // Ist ein konstanter Initialwasserstand vorhanden ?
                             else if( configuration.getCurrentModel3D().getInitialCondition().getWaterLevel().getConstant() != null ) {
-                              currentmodel3D.constantInitialWaterLevel(configuration.getCurrentModel3D().getInitialCondition().getWaterLevel().getConstant());
+                              double Cwaterlevel = configuration.getCurrentModel3D().getInitialCondition().getWaterLevel().getConstant();
+                              currentmodel3D.constantInitialWaterLevel(Cwaterlevel);
+                              constantWaterLevelSet = true; // wie im CurrentModel2D: danach keine Interpolation aus den Randwerten
                             }
                         }
                     } else {
@@ -539,11 +541,8 @@ public class MarinaXML {
                                 System.out.println("TicadSysErg-StartDatei: "+ currentdat.startWerteDatei +" laesst sich nicht einlesen!");
                                 currentmodel3D.initialSolution(startTime);
                             } 
-                        else
-                            if(Cwaterlevelset)
-                                currentmodel3D.constantInitialWaterLevel(Cwaterlevel);
-                            else
-                                currentmodel3D.initialSolution(startTime);
+                        else if (!constantWaterLevelSet) // Interpolation aus Randwerten
+                            currentmodel3D.initialSolution(startTime);
                     }
 
                     timeDependentModels.add(currentmodel3D);

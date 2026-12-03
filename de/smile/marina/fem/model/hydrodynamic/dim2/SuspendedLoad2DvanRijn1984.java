@@ -28,7 +28,7 @@ import de.smile.marina.fem.DOF;
 
 /** van Rijn 1984
  * @author Peter Milbradt
- * @version 2.10.10
+ * @version 4.12.4
  */
 public class SuspendedLoad2DvanRijn1984 implements SuspendedLoad2DFormulation {
 
@@ -91,7 +91,20 @@ public class SuspendedLoad2DvanRijn1984 implements SuspendedLoad2DFormulation {
         final double tbcr = (PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER)*PhysicalParameters.G*smd.d50*thetcr*smfac;
         double t = (tbce - tbcr)/tbcr;
         if (t<.000001) return 0.;
-        double rvalue = .015*alf1*smd.d50/rksc*Math.pow(t, 1.5)/Math.pow(dstar,.3);
+        // Referenzkonzentration in der Hoehe a = rksc ueber der Sohle
+        final double ca = .015*alf1*smd.d50/rksc*Math.pow(t, 1.5)/Math.pow(dstar,.3);
+        // Profilfaktor F nach van Rijn (1984) (Delft3D tranb7: ssus = ff * utot * h * ca):
+        // die tiefengemittelte Gleichgewichtskonzentration ist F * ca, nicht ca selbst
+        final double ustar = Math.sqrt(.125*fc)*cmd.cv;
+        final double ws = smd.wc;
+        final double beta = Math.min(1.5, 1. + 2.*Math.pow(ws/ustar, 2.));
+        final double psi = 2.5*Math.pow(ws/ustar, 0.8)*Math.pow(ca/0.65, 0.4);
+        final double zc = Math.min(20., ws/PhysicalParameters.KARMANCONSTANT/ustar/beta + psi); // Suspensionszahl Z'
+        final double ah = rksc/cmd.totaldepth;
+        final double ff = (Math.abs(zc - 1.2) > 1.e-4)
+                ? (Math.pow(ah, zc) - Math.pow(ah, 1.2))/Math.pow(1. - ah, zc)/(1.2 - zc)
+                : -Math.pow(ah/(1. - ah), 1.2)*Math.log(ah);
+        double rvalue = ff*ca;
         rvalue = Math.min(cmax, rvalue);
         rvalue *= Math.min(1., cmd.totaldepth/0.1);  // increasing depending on water depth
         
@@ -167,10 +180,11 @@ public class SuspendedLoad2DvanRijn1984 implements SuspendedLoad2DFormulation {
     static double shld(double dstar){
         double shld;
     
+        // Shields-Kurve nach van Rijn (1984): theta_cr = a * D*^b
         if (dstar<=4.) shld = 0.240/dstar;
-        else if (dstar<=10.) shld = Math.pow(0.140/dstar, 0.64);
-        else if (dstar<=20.) shld = Math.pow(0.040/dstar, 0.10);
-        else if (dstar<=150.) shld = Math.pow(0.013*dstar,0.29);
+        else if (dstar<=10.) shld = 0.140*Math.pow(dstar, -0.64);
+        else if (dstar<=20.) shld = 0.040*Math.pow(dstar, -0.10);
+        else if (dstar<=150.) shld = 0.013*Math.pow(dstar, 0.29);
         else shld = 0.055;
         
         return shld;

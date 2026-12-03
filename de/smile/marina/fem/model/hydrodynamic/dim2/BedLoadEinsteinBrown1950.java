@@ -33,7 +33,7 @@ import de.smile.marina.fem.DOF;
  * Reduzierung der Bodenschubspannungen vorgenommen
  *
  * @author Peter Milbradt
- * @version 3.1.0
+ * @version 4.12.4
  */
 public class BedLoadEinsteinBrown1950 implements BedLoad2DFormulation {
 
@@ -64,7 +64,8 @@ public class BedLoadEinsteinBrown1950 implements BedLoad2DFormulation {
         smd.bedload *= smd.lambda; // decreasing depending on not erodible bottom
 
         // nicht mehr transportieren als ueber dem nicht erodierbarem Horizont vohanden ist
-        smd.bedload = Math.min(1. / SedimentModel2D.morphFactor * cmd.cv * Math.max(0., smd.zh - smd.z) * (1. - smd.porosity), smd.bedload);
+        // die Begrenzung auf den morphologischen Zeitschritt (morphFactor) erfolgt zentral in SedimentModel2D.setBoundaryCondition
+        smd.bedload = Math.min(cmd.cv * Math.max(0., smd.zh - smd.z) * (1. - smd.porosity), smd.bedload);
 
         smd.bedloadVector[0] = smd.bedload * sfx / sf;
         smd.bedloadVector[1] = smd.bedload * sfy / sf;

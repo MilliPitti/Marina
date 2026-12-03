@@ -31,7 +31,7 @@ import java.util.Iterator;
 /**
  *
  * @author Peter Milbradt
- * @version 4.1.0
+ * @version 4.12.4
  */
 public abstract class SurfaceWaterModelData implements ModelData {
     
@@ -55,7 +55,7 @@ public abstract class SurfaceWaterModelData implements ModelData {
     public QSteuerung bQy = null;
     
     public double kst = 48.; // Stricklerbeiwert(Bodenrauhheit) in [m**(1/3) / s]
-    public double ks = Math.pow(25. / kst, 6.); // aequivalente Bodenhauheit fuer Nikuradse [mm]
+    public double ks = Math.pow(25. / kst, 6.); // aequivalente Bodenrauheit fuer Nikuradse in [m]
    
     public double tauBx=0., tauBy=0., tauBz=0.; // resultierende Bodenschubspannungen
     

@@ -42,7 +42,7 @@ import de.smile.marina.fem.DOF;
  * Mittlere Flieszgeschwindigkeiten: 0.24 bis 1.9 m/s
  *
  * @author Peter Milbradt
- * @version 4.5.1
+ * @version 4.12.4
  */
 public class BedLoadYang_1973  implements BedLoad2DFormulation {
     /* Gueltigkeitsbereich 2mm < d50 < 7mm */
@@ -123,8 +123,10 @@ public class BedLoadYang_1973  implements BedLoad2DFormulation {
             weight = (smd.d50 - (dTransition - dRange)) / (2 * dRange);
         }
         smd.bedload *= Math.max(0., weight);
+        smd.bedload *= smd.lambda; // decreasing depending on not erodible bottom
         // nicht mehr transportieren als ueber dem nicht erodierbarem Horizont vohanden ist
-        smd.bedload = Math.min(1./SedimentModel2D.morphFactor * cmd.cv * Math.max(0., smd.zh - smd.z) * (1. - smd.porosity), smd.bedload);
+        // die Begrenzung auf den morphologischen Zeitschritt (morphFactor) erfolgt zentral in SedimentModel2D.setBoundaryCondition
+        smd.bedload = Math.min(cmd.cv * Math.max(0., smd.zh - smd.z) * (1. - smd.porosity), smd.bedload);
 
         double norm = Math.max(1e-10, smd.tauB);
         smd.bedloadVector[0] = smd.bedload * (cmd.tauBx / norm);

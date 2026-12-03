@@ -31,7 +31,7 @@ import de.smile.math.Function;
  * nach Zanke in Holz Lehrunterlagen
  *
  * @author Peter Milbradt
- * @version 2.4.10
+ * @version 4.12.4
  */
 public class BedLoad2DZanke implements BedLoad2DFormulation {
 
@@ -77,7 +77,8 @@ public class BedLoad2DZanke implements BedLoad2DFormulation {
 
             if (sf > CSF) {
                 smd.bedload = 1. / smd.porosity * 6.34 * 1.E-4 * ((sf - CSF) / Function.sqr(smd.wc)) * Math.pow(smd.D, 4.) * cmd.cv * smd.lambda;
-                smd.bedload = Math.min(1. / SedimentModel2D.morphFactor * cmd.cv * Math.max(0., smd.zh - smd.z) * (1. - smd.porosity), smd.bedload); // Peter 17.04.2012
+                // die Begrenzung auf den morphologischen Zeitschritt (morphFactor) erfolgt zentral in SedimentModel2D.setBoundaryCondition
+                smd.bedload = Math.min(cmd.cv * Math.max(0., smd.zh - smd.z) * (1. - smd.porosity), smd.bedload); // Peter 17.04.2012
 
                 smd.bedloadVector[0] = smd.bedload * sfx / sf;
                 smd.bedloadVector[1] = smd.bedload * sfy / sf;

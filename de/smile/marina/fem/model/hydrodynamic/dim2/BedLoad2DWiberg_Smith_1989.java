@@ -35,7 +35,7 @@ import de.smile.marina.fem.DOF;
  * Mittlere Flieszgeschwindigkeiten: 0.37 bis 2.87 m/s
  *
  * @author Peter Milbradt
- * @version 2.10.1
+ * @version 4.12.4
  */
 public class BedLoad2DWiberg_Smith_1989 implements BedLoad2DFormulation {
     /* Gueltigkeitsbereich 0.4mm < d50 < 29mm */
@@ -82,11 +82,13 @@ public class BedLoad2DWiberg_Smith_1989 implements BedLoad2DFormulation {
 //        }
 
         if ((sf + sfwave) > CSF) {
-            smd.bedload = (1.6 * Math.max(0, Math.log((sf + sfwave)) + 9.8)) * Math.sqrt((PhysicalParameters.RHO_SEDIM - cmd.rho) / cmd.rho * PhysicalParameters.G * Math.pow(smd.d50, 3.) * Math.pow((sf + sfwave) - CSF, 3.));
+            smd.bedload = Math.max(0., 1.6 * Math.log(sf + sfwave) + 9.8) * Math.sqrt((PhysicalParameters.RHO_SEDIM - cmd.rho) / cmd.rho * PhysicalParameters.G * Math.pow(smd.d50, 3.) * Math.pow((sf + sfwave) - CSF, 3.));
             
             smd.bedload *= Math.min(1., smd.d50/dmin/2); // Abminderung auf Grund zu kleiner Koerner, beginnend bei 2*dmin
-            // nicht mehr transportieren als ueber dem nicht erodierbarem Horizont vohanden ist
-            smd.bedload = Math.min(1./SedimentModel2D.morphFactor * cmd.cv * Math.max(0., smd.zh - smd.z) * (1. - smd.porosity), smd.bedload);
+            // nicht mehr transportieren als ueber dem nicht erodierbarem Horizont vohanden ist (der Film bewegt sich
+            // hoechstens mit der Stroemung); die Begrenzung auf den morphologischen Zeitschritt (morphFactor)
+            // erfolgt zentral in SedimentModel2D.setBoundaryCondition
+            smd.bedload = Math.min(cmd.cv * Math.max(0., smd.zh - smd.z) * (1. - smd.porosity), smd.bedload);
 
             // dirctional bed load
             smd.bedloadVector[0] = smd.bedload / sf * sfx;

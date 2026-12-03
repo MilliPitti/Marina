@@ -30,7 +30,7 @@ import de.smile.marina.fem.DOF;
 /** Rossinskie Debolsky
  * mit Beruecksichtigung des Seegangs und der Spontanen Erosion auf Grund zu groszer Bodenneigung
  * @author Peter Milbradt
- * @version 3.15.4
+ * @version 4.12.4
  */
 public class SuspendedLoad2DRD implements SuspendedLoad2DFormulation {
 
@@ -57,20 +57,21 @@ public class SuspendedLoad2DRD implements SuspendedLoad2DFormulation {
             SedimentModel2DData smd = SedimentModel2DData.extract(dof);
             /* erzeugen von Konzentrationen infolge spontaner Erosion */
             /* meine eigene einfache Implemntierung */
-            cv += (1.-1./smd.bottomslope) * smd.wc * currentmodeldata.wlambda * smd.lambda;
+            cv += (1.-1./smd.bottomslope) * smd.wc * smd.lambda;
             
             /* Rossinsky u. Debolsky */
-            konzmax = 8.9E-5 * cv*cv*cv / (PhysicalParameters.G*smd.wc*Math.max(.1,d)) * currentmodeldata.wlambda;
+            konzmax = 8.9E-5 * cv*cv*cv / (PhysicalParameters.G*smd.wc*Math.max(.1,d));
 
             /* Einfluss des Wellenbrechens auf die Zunahme der Sedimentkonzentration */
             /* von mir in Anlehnung an die Turbulenzmodellierung nach Battjes */
             if (epsilon_b > 0.01)
-                konzmax += 8.9E-5 * BATTJESKOEFF * Math.pow(epsilon_b / PhysicalParameters.RHO_WATER, 0.33333) / (PhysicalParameters.G * smd.wc) * currentmodeldata.wlambda;
+                konzmax += 8.9E-5 * BATTJESKOEFF * Math.pow(epsilon_b / PhysicalParameters.RHO_WATER, 0.33333) / (PhysicalParameters.G * smd.wc);
 
             konzmax *= smd.lambda;  // not erodible bottom
 
         }
 
+        // Abminderung an teilbenetzten Knoten genau einmal, nach der Begrenzung auf cmax (wie Bagnold1966, Yang_1973)
         return Math.min(cmax, konzmax)*currentmodeldata.wlambda;
     }
     

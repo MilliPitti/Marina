@@ -35,7 +35,7 @@ import java.util.logging.Logger;
  * Beschreibung der Sedimenteigenschaften
  *
  * @author Peter Milbradt
- * @version 4.0.0
+ * @version 4.12.4
  */
 public class SedimentProperties implements Cloneable, MetricPoint<SedimentProperties>, LinearPoint<SedimentProperties> {
     public static enum CriticalShieldsFunction {
@@ -355,7 +355,7 @@ public class SedimentProperties implements Cloneable, MetricPoint<SedimentProper
      * @return
      */
     public static double getPorosityLogistic(double d50, double sorting) {
-        return getPorosityLogistic(d50) / (1.0 + sorting * getWC_WuAndWang(d50));
+        return getPorosityLogistic(d50) / (1.0 + sorting * Math.sqrt(getWC_WuAndWang(d50)));
     }
 
     /**
@@ -371,7 +371,7 @@ public class SedimentProperties implements Cloneable, MetricPoint<SedimentProper
      * @return
      */
     public static double getPorosityLogistic(double d50, double sorting, double wc) {
-        return getPorosityLogistic(d50) / (1.0 + sorting * wc);
+        return getPorosityLogistic(d50) / (1.0 + sorting * Math.sqrt(wc));
     }
 
     /**
@@ -560,15 +560,17 @@ public class SedimentProperties implements Cloneable, MetricPoint<SedimentProper
     }
     
     /**
-     * Durchlaessigkeit based on Bear, J.: Dyinamics of Fluid in Porous Media,
-     * Elsevier, New York, USA, 1972.
+     * Durchlaessigkeit (hydraulische Leitfaehigkeit) nach Kozeny-Carman, based on Bear, J.: Dynamics of Fluids in Porous Media,
+     * Elsevier, New York, USA, 1972: K = g / nu * n**3 / (180 * (1 - n)**2) * d50**2
      *
      * @param d50 in mm
      * @param porosity between 0 an 1
-     * @return Permeability in m/s
+     * @return Durchlaessigkeit K in m/s (die intrinsische Permeabilitaet in m**2 ist K * nu / g)
      */
     public static double getPermeabilityBear1972(double d50, double porosity) {
-        return porosity * porosity * porosity / 180. / (1. - porosity) / (1. - porosity) * d50 * d50;
+        final double d = d50 * 1.E-3; // [m]
+        return PhysicalParameters.G / PhysicalParameters.KINVISCOSITY_WATER
+                * porosity * porosity * porosity / 180. / (1. - porosity) / (1. - porosity) * d * d;
     }
 
     @Override

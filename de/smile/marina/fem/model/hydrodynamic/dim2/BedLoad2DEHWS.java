@@ -32,7 +32,7 @@ import de.smile.math.Function;
  * Wiberg&Smith hat sich fuer Rhein und Donau als geeignet Formel erwiesen, erzeugt aber fuer kleine Korngroeszen zu hohe Transporte
  * Engelund&Hansen bestimmt gute Transportmenegen fuer kleine Sedimente wie an der Havel
  * @author Peter Milbradt
- * @version 2.9.0
+ * @version 4.12.4
  */
 public class BedLoad2DEHWS implements BedLoad2DFormulation {
     /* Gueltigkeitsbereich 
@@ -77,7 +77,7 @@ public class BedLoad2DEHWS implements BedLoad2DFormulation {
         }
 
         if ((sf + sfwave) > CSF) {
-            smd.bedload = lambdaWS * (1.6 * Math.max(0, Math.log((sf + sfwave)) + 9.8)) * Math.sqrt((PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) / PhysicalParameters.RHO_WATER * PhysicalParameters.G * Math.pow(smd.d50, 3.) * Math.pow((sf + sfwave) - CSF, 3.))
+            smd.bedload = lambdaWS * Math.max(0., 1.6 * Math.log(sf + sfwave) + 9.8) * Math.sqrt((PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) / PhysicalParameters.RHO_WATER * PhysicalParameters.G * Math.pow(smd.d50, 3.) * Math.pow((sf + sfwave) - CSF, 3.))
                     / Math.max(CSF, sf);
         }
         smd.bedload += lambdaEH * 0.1 * (sf + sfwave) * Math.sqrt((sf + sfwave)) * PhysicalParameters.RHO_SEDIM * cmd.cv * cmd.wlambda * cmd.cv * cmd.wlambda * Math.sqrt((PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) / PhysicalParameters.RHO_WATER * PhysicalParameters.G * Math.pow(smd.d50, 3.)) / (2. * PhysicalParameters.G /* Math.max(0.1, cmd.totaldepth)*/ * S); // Peter 18.08.2016
@@ -85,7 +85,8 @@ public class BedLoad2DEHWS implements BedLoad2DFormulation {
         smd.bedload *= smd.lambda; // decreasing depending on not erodible bottom
         smd.bedload *= Math.min(1., Math.max(Math.max(0,smd.d50) / (4.*dmin),Math.max(0,smd.d50 - dmin/2.) / (2. * dmin))); // Abminderung auf Grund zu kleiner Koerner
         
-        smd.bedload = Math.min(1./SedimentModel2D.morphFactor * cmd.cv * Math.max(0.,smd.zh - smd.z)*(1. - smd.porosity)/Math.max(sf, CSF), smd.bedload);
+        // die Begrenzung auf den morphologischen Zeitschritt (morphFactor) erfolgt zentral in SedimentModel2D.setBoundaryCondition
+        smd.bedload = Math.min(cmd.cv * Math.max(0.,smd.zh - smd.z)*(1. - smd.porosity)/Math.max(sf, CSF), smd.bedload);
 
         // dirctional bed load
         smd.bedloadVector[0] = smd.bedload * sfx ;

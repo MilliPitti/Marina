@@ -48,7 +48,7 @@ import javax.xml.bind.*;
  * and Coriolis force. This model uses finite element methods to solve the governing equations,
  * and it supports various boundary conditions and initial conditions.
  * 
- * @version 4.12.3
+ * @version 4.12.4
  * @author Peter Milbradt
  */
 public class CurrentModel2D extends SurfaceWaterModel {
@@ -895,7 +895,7 @@ public class CurrentModel2D extends SurfaceWaterModel {
             // -----------------------------------------
             // konstant
             double astx = PhysicalParameters.KINVISCOSITY_WATER;
-            // Smagorinsky-Ansatz (Konstante zwischen 0.1-0.2)
+            // Smagorinsky-Ansatz, hier mit C_s = 0.05 (in der Literatur 0.1 bis 0.2)
             final double Cs = 0.1 / 2.; // Smagorinsky Konstante
             astx += (Cs * elementsize) * (Cs * elementsize)
                     * Math.sqrt(2. * udx * udx + (udy + vdx) * (udy + vdx) + 2. * vdy * vdy);
@@ -1495,8 +1495,15 @@ public class CurrentModel2D extends SurfaceWaterModel {
         if (sedimentmodeldata != null) {
             duneLength = Math.sqrt(sedimentmodeldata.duneLengthX * sedimentmodeldata.duneLengthX + sedimentmodeldata.duneLengthY * sedimentmodeldata.duneLengthY);
             final double lambda = Math.min(1., duneLength/(8.*dof.meanEdgeLength)); // Verringerung der Rauheit aus Duehnen, wenn das Netz 8 Stuetzstellen zur Abbildung der Duene nutzt
-            // ToDo vielleicht vorher noch das Skalarprodukt mit dem Geschwindigkeitsvektor bilden um Lambda weiter zu verrringern
-            ks_dune = (1. - lambda) * 1.1 * 0.7 *sedimentmodeldata.duneHeight * (1.-Math.exp(-25*sedimentmodeldata.duneHeight/Math.max(0.01, duneLength)));
+            // Duenenausrichtung: cos^2(alpha), alpha = Winkel zwischen Duenenlaengenvektor und Stroemungsvektor
+            // (volle Formrauheit bei Stroemung in oder entgegen der Richtung des Duenenlaengenvektors, keine bei kammparalleler Stroemung)
+            double duneOrientation = 1.;
+            if (duneLength > 1.E-6 && currentdata.cv > 1.E-6) {
+                final double cosAlpha = (currentdata.u * sedimentmodeldata.duneLengthX + currentdata.v * sedimentmodeldata.duneLengthY)
+                        / (currentdata.cv * duneLength);
+                duneOrientation = cosAlpha * cosAlpha;
+            }
+            ks_dune = duneOrientation * (1. - lambda) * 1.1 * 0.7 *sedimentmodeldata.duneHeight * (1.-Math.exp(-25*sedimentmodeldata.duneHeight/Math.max(0.01, duneLength)));
         }
 
         // Bewuchs
@@ -1600,6 +1607,10 @@ public class CurrentModel2D extends SurfaceWaterModel {
         CurrentModel2DData cmd2 = CurrentModel2DData.extract(ele.getDOF(2));
 
         res.withWeir = (cmd0.bWeir != null) || (cmd1.bWeir != null) || (cmd2.bWeir != null);
+
+        // Elementmittel des Strickler-Beiwerts (Elder-Anteil der Turbulenz): hier aus der konstanten Vorgabe
+        // der Knoten, ein Rauheitsnetz ueberschreibt den Wert beim Einlesen
+        res.meanStricklerCoefficient = (cmd0.kst + cmd1.kst + cmd2.kst) / 3.;
 
         element_data[felement.number] = res;
         return res;

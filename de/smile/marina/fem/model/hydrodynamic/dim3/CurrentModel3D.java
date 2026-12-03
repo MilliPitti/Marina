@@ -69,7 +69,7 @@ import static java.lang.Math.min;
 import static java.lang.Math.sqrt;
 
 /** 3-dimensional current model with stabilized linear triangle finite elements
- * @version 4.10.7
+ * @version 4.12.4
  * @author Peter Milbradt
  */
 public class  CurrentModel3D extends SurfaceWaterModel  {
@@ -1517,6 +1517,10 @@ if(unterBoden<3 && ueberWasser<3){ // mindestens ein Knoten der Schicht liegt ob
         CurrentModel3DData data = new CurrentModel3DData(dof, this.tiefenverteilung);
         int dofnumber = dof.number;
         dof_data[dofnumber]=data;
+
+        // konstante Rauheit im gesamten Gebiet (wie CurrentModel2D); ein Rauheitsnetz ueberschreibt die Werte im Konstruktor
+        data.kst = currentdat.constantStrickler;
+        data.ks = currentdat.constantNikuradse;
         
         for(BoundaryCondition bcond : bqx){
             if (dofnumber == bcond.pointnumber) {
@@ -1641,12 +1645,12 @@ if(unterBoden<3 && ueberWasser<3){ // mindestens ein Knoten der Schicht liegt ob
                         kst = Double.NaN;
                     }
 
-                    if (Double.isNaN(kst) || kst < 0) {
+                    if (!Double.isFinite(kst) || kst <= 0.) { // wie CurrentModel2D: kst = 0 -> ks unendlich, Division durch 0 im Elder-Anteil
 
                         System.out.println("");
 
                         System.out.println("********************************       ERROR         ***********************************");
-                        System.out.println("Invalid z-value (z=NaN or z<0.0) in Bottom Friction-Mesh: <" + filename + "> node number <" + p_count + ">");
+                        System.out.println("Invalid bottom friction value (NaN or <= 0.0) in Bottom Friction-Mesh: <" + filename + "> node number <" + p_count + ">");
                         System.out.println("To correct this problem ensure that node nr <" + p_count + "> has a correct floating point (greater zero)");
                         System.out.println("bottom friction value");
                         System.out.println("*****************************************************************************************");
@@ -1962,12 +1966,12 @@ if(unterBoden<3 && ueberWasser<3){ // mindestens ein Knoten der Schicht liegt ob
                         ks = Double.NaN;
                     }
 
-                    if (Double.isNaN(ks) || ks < 0) {
+                    if (!Double.isFinite(ks) || ks <= 0.) { // wie CurrentModel2D: ks = 0 -> Chezy unendlich, reibungsfreie Sohle
 
                         System.out.println("");
 
                         System.out.println("********************************       ERROR         ***********************************");
-                        System.out.println("Invalid z-value (z=NaN or z<0.0) in Bottom Friction-Mesh: <" + filename + "> node number <" + p_count + ">");
+                        System.out.println("Invalid bottom friction value (NaN or <= 0.0) in Bottom Friction-Mesh: <" + filename + "> node number <" + p_count + ">");
                         System.out.println("To correct this problem ensure that node nr <" + p_count + "> has a correct floating point (greater zero)");
                         System.out.println("bottom friction value");
                         System.out.println("*****************************************************************************************");

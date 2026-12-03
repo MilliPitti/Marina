@@ -30,7 +30,7 @@ import de.smile.marina.fem.DOF;
  * Fernandez-Luque and van Beck (1976)
  * Anpassung von Meyer-Peter Mueller fuer geringere Transporte
  * @author Peter Milbradt
- * @version 2.4.6
+ * @version 4.12.4
  */
 public class BedLoad2DFernandezLuque_vanBeck_1976 implements BedLoad2DFormulation {
     /* Gueltigkeitsbereich 0.4mm < d50 < 29mm */
@@ -69,7 +69,8 @@ public class BedLoad2DFernandezLuque_vanBeck_1976 implements BedLoad2DFormulatio
             smd.bedload *= smd.lambda; // decreasing depending on not erodible bottom
             smd.bedload *= Math.min(1., Math.max(Math.max(0,smd.d50) / (4.*dmin),Math.max(0,smd.d50 - dmin/2.) / (2. * dmin))); // Abminderung auf Grund zu kleiner Koerner
         
-            smd.bedload = Math.min(1./SedimentModel2D.morphFactor * cmd.cv * Math.max(0.,smd.zh - smd.z)*(1. - smd.porosity), smd.bedload);
+            // die Begrenzung auf den morphologischen Zeitschritt (morphFactor) erfolgt zentral in SedimentModel2D.setBoundaryCondition
+            smd.bedload = Math.min(cmd.cv * Math.max(0.,smd.zh - smd.z)*(1. - smd.porosity), smd.bedload);
 
             smd.bedloadVector[0] = smd.bedload * sfx / sf;
             smd.bedloadVector[1] = smd.bedload * sfy / sf;

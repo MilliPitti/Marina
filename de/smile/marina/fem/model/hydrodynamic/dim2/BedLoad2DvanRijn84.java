@@ -28,7 +28,7 @@ import de.smile.marina.fem.DOF;
 
 /** wie in Delft3D implementiert
  * @author Peter Milbradt
- * @version 2.10.10
+ * @version 4.12.4
  */
 public class BedLoad2DvanRijn84 implements BedLoad2DFormulation {
     /* Gueltigkeitsbereich 0.2mm < d50 < 2mm */
@@ -67,7 +67,9 @@ public class BedLoad2DvanRijn84 implements BedLoad2DFormulation {
         else
             smd.bedload = 0.1*Math.sqrt(del)*Math.sqrt(PhysicalParameters.G)* Math.pow(smd.d50,1.5) / Math.pow(dstar, 0.3) * Math.pow(t, 1.5);
         
-        smd.bedload = Math.min(1./SedimentModel2D.morphFactor * cmd.cv*Math.max(0.,smd.zh - smd.z)*(1. - smd.porosity), smd.bedload);
+        smd.bedload *= smd.lambda; // decreasing depending on not erodible bottom
+        // die Begrenzung auf den morphologischen Zeitschritt (morphFactor) erfolgt zentral in SedimentModel2D.setBoundaryCondition
+        smd.bedload = Math.min(cmd.cv*Math.max(0.,smd.zh - smd.z)*(1. - smd.porosity), smd.bedload);
         
         // dirctional bed load
         smd.bedloadVector[0] = smd.bedload * cmd.u / cmd.cv;
@@ -79,10 +81,11 @@ public class BedLoad2DvanRijn84 implements BedLoad2DFormulation {
     static double shld(double dstar){
         double shld;
     
+        // Shields-Kurve nach van Rijn (1984): theta_cr = a * D*^b
         if (dstar<=4.) shld = 0.240/dstar;
-        else if (dstar<=10.) shld = Math.pow(0.140/dstar, 0.64);
-        else if (dstar<=20.) shld = Math.pow(0.040/dstar, 0.10);
-        else if (dstar<=150.) shld = Math.pow(0.013*dstar,0.29);
+        else if (dstar<=10.) shld = 0.140*Math.pow(dstar, -0.64);
+        else if (dstar<=20.) shld = 0.040*Math.pow(dstar, -0.10);
+        else if (dstar<=150.) shld = 0.013*Math.pow(dstar, 0.29);
         else shld = 0.055;
         
         return shld;

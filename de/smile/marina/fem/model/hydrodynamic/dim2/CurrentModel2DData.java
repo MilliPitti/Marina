@@ -39,7 +39,7 @@ import java.util.*;
 /**
  * ModelDatas for shallow water equations
  *
- * @version 4.12.2
+ * @version 4.12.4
  * @author Peter Milbradt
  */
 public class CurrentModel2DData extends SurfaceWaterModelData {
@@ -477,7 +477,8 @@ public class CurrentModel2DData extends SurfaceWaterModelData {
     /**
      * Beschränkt die Geschwindigkeit auf reine Ausströmung.
      * Wenn beide Skalarprodukte (v · richtung_zu_leftDof) und (v · richtung_zu_rightDof) >= 0 sind,
-     * wird die Geschwindigkeit beibehalten. Wenn eines negativ ist, wird sie auf 0 gesetzt.
+     * wird die Geschwindigkeit beibehalten. Nur wenn beide negativ sind (Rückströmung), wird sie auf 0 gesetzt;
+     * ist genau eines negativ, bleibt sie unverändert.
      * Wird in jedem Zeitschritt in setBoundaryCondition() aufgerufen.
      */
     public void restrictVelocityToOutflowOnly() {

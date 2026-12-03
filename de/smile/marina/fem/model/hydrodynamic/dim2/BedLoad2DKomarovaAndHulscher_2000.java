@@ -32,7 +32,7 @@ import de.smile.marina.fem.DOF;
  * Mechanics 413, 219?246.
  * 
  * @author Peter Milbradt
- * @version 2.6.1
+ * @version 4.12.4
  */
 public class BedLoad2DKomarovaAndHulscher_2000 implements BedLoad2DFormulation {
     /* Gueltigkeitsbereich 0.4mm < d50 < 29mm */
@@ -62,7 +62,8 @@ public class BedLoad2DKomarovaAndHulscher_2000 implements BedLoad2DFormulation {
             smd.bedload *= smd.lambda; // decreasing depending on not erodible bottom
             smd.bedload *= Math.min(1., smd.d50/dmin); // Abminderung auf Grund zu kleiner Koerner
 //
-            smd.bedload = Math.min(1./SedimentModel2D.morphFactor * cmd.cv * Math.max(0.,smd.zh - smd.z)*(1. - smd.porosity), smd.bedload);
+            // die Begrenzung auf den morphologischen Zeitschritt (morphFactor) erfolgt zentral in SedimentModel2D.setBoundaryCondition
+            smd.bedload = Math.min(cmd.cv * Math.max(0.,smd.zh - smd.z)*(1. - smd.porosity), smd.bedload);
 
             smd.bedloadVector[0] = smd.bedload * cmd.tauBx;
             smd.bedloadVector[1] = smd.bedload * cmd.tauBy;

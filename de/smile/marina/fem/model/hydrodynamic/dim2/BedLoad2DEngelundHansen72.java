@@ -30,7 +30,7 @@ import de.smile.marina.fem.DOF;
  * Total-Transportformulation by Engelund und Hansen (1972)
  *
  * @author Peter Milbradt
- * @version 2.9.0
+ * @version 4.12.4
  */
 public class BedLoad2DEngelundHansen72 implements BedLoad2DFormulation {
     /* Gueltigkeitsbereich 0.15mm < d50 < 1mm */
@@ -57,16 +57,18 @@ public class BedLoad2DEngelundHansen72 implements BedLoad2DFormulation {
         if(cv<0x1.0p-200)
             return smd.bedloadVector;
 
-        double C = 18. * Math.log(12. * cmd.totaldepth / cmd.ks); 
-        if(C<0x1.0p-300)
-            return smd.bedloadVector;
+        // Chezy-Beiwert nach Colebrook-White (dekadischer Logarithmus), begrenzt wie in CurrentModel2D (Tiefe >= 0.1 m, C >= 5):
+        // ohne Untergrenze geht C fuer ks -> 12 h gegen 0 und der Transport ( ~ 1/C^3 ) gegen unendlich
+        final double C = Math.max(5., 18. * Math.log10(12. * Math.max(0.1, cmd.totaldepth) / cmd.ks));
 
-        smd.bedload = 0.05 * Math.pow(cv, 4) * Math.pow(PhysicalParameters.RHO_SEDIM/PhysicalParameters.RHO_WATER-1., 2) / PhysicalParameters.sqrtG / smd.d50 / Math.pow(C, 3.);
+        // q = 0.05 * U^5 / (sqrt(g) * C^3 * (s-1)^2 * d50); der fuenfte Faktor U kommt unten ueber cmd.u, cmd.v bzw. cv hinzu
+        smd.bedload = 0.05 * Math.pow(cv, 4) / Math.pow(PhysicalParameters.RHO_SEDIM/PhysicalParameters.RHO_WATER-1., 2) / PhysicalParameters.sqrtG / smd.d50 / Math.pow(C, 3.);
 
         if (smd.d50 < dmin) {// Abminderung auf Grund zu kleiner Koerner
             smd.bedload *= Math.max(0., (smd.d50 - dminTenth) / (dmin - dminTenth));
         }
         smd.bedload *= wlambda; // decreasing depending on dry falling
+        smd.bedload *= smd.lambda; // decreasing depending on not erodible bottom
         // nicht mehr transportieren als ueber dem nicht erodierbarem Horizont vohanden ist
         smd.bedload = Math.min(Math.max(0., smd.zh - smd.z) * (1. - smd.porosity), smd.bedload);
 

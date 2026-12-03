@@ -32,7 +32,7 @@ import java.util.*;
 
 /**
  * @author Peter Milbradt
- * @version 4.10.0
+ * @version 4.12.4
  */
 public class SedimentModel2DData extends SedimentProperties implements ModelData {
 
@@ -72,6 +72,9 @@ public class SedimentModel2DData extends SedimentProperties implements ModelData
     double dzdt;
 
     double dzTransportdt; // zur Residualberechnung
+    // Speicherterm der Exnergleichung: Schwebstoffvorrat h*sC und Tiefe z bei
+    // der letzten Auswertung, zeitliche Aenderung des Vorrats bei festgehaltener Sohle [m/s Feststoff]
+    double hC, zStorage, dhCdt;
 
     public double zh; // [m] nichterodierbarar Tiefenhorizont als Tiefe
     public double maintainedDepth = -7000.; // mindestens zu haltende Fahrwasser-Tiefe
@@ -239,7 +242,7 @@ public class SedimentModel2DData extends SedimentProperties implements ModelData
 
         lambda = Math.min(1., Math.max(0., zh - z) / bound); // increasing factor depending on not erodible
                                                                      // bottom
-        CSF *= 1. / (1. + 1. - lambda); // Verdopplung der kritischen Bodenschubspannung bei nichterodierbarem Boden
+        CSF *= 2. - lambda; // Verdopplung der kritischen Bodenschubspannung bei nichterodierbarem Boden (lambda = 0), unveraendert bei lambda = 1
         tau_cr = CSF * (PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER)
                 * PhysicalParameters.G * d50;
     }
@@ -247,15 +250,16 @@ public class SedimentModel2DData extends SedimentProperties implements ModelData
     /**
      * critical depth-averaged velocity for initiation of suspesion (Soulsby 1997)
      * 
-     * @param d50   [mm]
-     * @param depth
-     * @return kritische Schubspannung [N/m/m]
+     * @param d50   [m]
+     * @param depth [m]
+     * @return kritische tiefengemittelte Geschwindigkeit [m/s]
      */
     final public static double criticalVelocitySoulsby(double d50, double depth) {
         final double D = d50 * Math.pow(PhysicalParameters.G
                 * (PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) / PhysicalParameters.RHO_WATER
                 / (PhysicalParameters.KINVISCOSITY_WATER * PhysicalParameters.KINVISCOSITY_WATER), 1. / 3.);
-        return 5.75 * Math.log(12 * depth / 6 * d50)
+        // logarithmisches Geschwindigkeitsprofil mit k_s = 6 d50: U_cr = 5.75 log10(12 h / k_s) u*_cr
+        return 5.75 * Math.log10(12. * depth / (6. * d50))
                 * Math.sqrt(SedimentProperties.CriticalShieldsFunction.Soulsby.getCFS(D)
                         * ((PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) / PhysicalParameters.RHO_WATER)
                         * PhysicalParameters.G * d50);
@@ -264,15 +268,16 @@ public class SedimentModel2DData extends SedimentProperties implements ModelData
     /**
      * critical depth-averaged velocity for initiation of suspesion (Van Rijn 1993)
      * 
-     * @param d50   [mm]
-     * @param depth
-     * @return kritische Schubspannung [N/m/m]
+     * @param d50   [m]
+     * @param depth [m]
+     * @return kritische tiefengemittelte Geschwindigkeit [m/s]
      */
     final public static double criticalVelocityVanRijn(double d50, double depth) {
         final double D = d50 * Math.pow(PhysicalParameters.G
                 * (PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) / PhysicalParameters.RHO_WATER
                 / (PhysicalParameters.KINVISCOSITY_WATER * PhysicalParameters.KINVISCOSITY_WATER), 1. / 3.);
-        return 5.75 * Math.log(12 * depth / 6 * d50)
+        // logarithmisches Geschwindigkeitsprofil mit k_s = 6 d50: U_cr = 5.75 log10(12 h / k_s) u*_cr
+        return 5.75 * Math.log10(12. * depth / (6. * d50))
                 * Math.sqrt(SedimentProperties.CriticalShieldsFunction.VanRijn.getCFS(D)
                         * ((PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) / PhysicalParameters.RHO_WATER)
                         * PhysicalParameters.G * d50);

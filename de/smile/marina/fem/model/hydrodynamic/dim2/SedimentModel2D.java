@@ -49,7 +49,7 @@ import java.util.logging.Logger;
  * load, suspened transport and bottom evolution
  * 
  * @author Peter Milbradt
- * @version 4.12.0
+ * @version 4.12.4
  */
 public class SedimentModel2D extends TimeDependentFEApproximation implements FEModel, TicadModel, TimeDependentModel {
 
@@ -81,6 +81,15 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
     private double morphologicalTime; // ist startTime + dt*morphFactor
 
     private double previousTimeStep = 0.0; // Speichert den vorherigen Zeitschritt fuer das gesamte Modell
+    private double currentTimeStep = 0.0; // aktueller Zeitschritt (0 vor dem ersten Zeitschritt), fuer die Begrenzung
+                                          // des Geschiebetransports ueber duennem Film in setBoundaryCondition
+    // Sicherheitsfaktor der Begrenzung des Geschiebetransports ueber duennem Film: der Film ueber dem
+    // nichterodierbaren Horizont reicht fuer mindestens FILM_SAFETY morphologische Zeitschritte
+    private static final double FILM_SAFETY = 4.;
+    // Speicherterm d(h*sC)/dt in der Exnergleichung: Die Sohle aendert sich mit div(qTotal) + d(h*sC)/dt, also mit dem
+    // Nettoaustausch zwischen Sohle und Wassersaeule, nicht nur mit der Divergenz des Transports. Die Aenderung des
+    // Vorrats wird bei festgehaltener Sohle bestimmt (nur aus der Aenderung von sC und des Wasserspiegels), damit die
+    // mit morphFactor beschleunigte Sohlaenderung nicht ueber die Wassertiefe auf sich selbst zurueckwirkt.
 
     public static double WATT = 0.05; // Wattgrenze des SedimentModell, eigentlich abhaengig von den
                                       // Gueltigkeitsgrenzen der Transportformel
@@ -1101,14 +1110,17 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             final double slope_norm = 2 * bs / (bs2 + 1); // zur Berechnung des gravitationellen Transportes
 
             final double dQgd = dQxdx + dQydy;
+            // Nettoaustausch des Elements mit der Sohle [m/s Feststoff]: Divergenz des Transports
+            // zuzueglich der Aenderung des Schwebstoffvorrats (Speicherterm, Mittel der drei Knoten)
+            final double dQgdS = dQgd + (smds[0].dhCdt + smds[1].dhCdt + smds[2].dhCdt) / 3.;
 
             double lambda_x = -1. / (1. - porosity_mean) * dQgd * dzdx / bs2;
             double lambda_y = -1. / (1. - porosity_mean) * dQgd * dzdy / bs2;
             final double uG = 1.E-7;
             final double oG = 1.E-6;
             if (bs2 < oG) {
-                if (bs2 > uG) { // Morphen
-                    final double lambda = (bs2 - uG) / (oG - uG);
+                if (bs2 > uG) { // Morphen: stetiger Uebergang von 0 bei uG auf das Gewicht bs / (bs2 + 0.25) des steileren Bereichs bei oG
+                    final double lambda = (bs2 - uG) / (oG - uG) * bs / (bs2 + 0.25);
                     lambda_x = lambda * lambda_x + (1 - lambda) * morph_x;
                     lambda_y = lambda * lambda_y + (1 - lambda) * morph_y;
                 } else {
@@ -1148,7 +1160,7 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
                 ;
                 localResC += 1. / 3. * (smd.dsCdt + terms_C[j]) * cmd.wlambda; // mean local elementresiduum
 
-                terms_z[j] = -1. / (1. - smd.porosity) * (dQgd < 0 ? dQgd * cmd.wlambda : dQgd);
+                terms_z[j] = -1. / (1. - smd.porosity) * (dQgdS < 0 ? dQgdS * cmd.wlambda : dQgdS);
                 localResZTransport += 1. / 3. * (smd.dzTransportdt + terms_z[j]); // mean local elementresiduum
                 // fuer gravitioneller Transport, herunter rollern mit max. wc/4 inklusive Projektion in die Ebene
                 nu_sed += Math.sqrt(smd.wc / 4.0 * smd.d50 * slope_norm * smd.bedload) * smd.lambda / 3.;
@@ -1182,6 +1194,82 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
                 tau_d50 = 0.;
 
             // ----------------------------------------------------------------
+            // Fehlerkorrektur Z: Begrenzung im Element, die Summe (Feststoff) ueber die drei Knoten bleibt null
+            // ----------------------------------------------------------------
+            final double[] corrZ = new double[3];
+            {
+                double corrNeg = 0., corrPos = 0.;
+                for (int j = 0; j < 3; j++) {
+                    final SedimentModel2DData smd = smds[j];
+                    double sj = -tau_z * (koeffmat[j][1] * lambda_x + koeffmat[j][2] * lambda_y) * localResZTransport
+                            * ele.area / 3. * (1. - porosity_mean);
+                    sj *= smd.lambda * ((sj < 0.)
+                            // Boden will aufwachsen: nicht an trockenen Knoten; ist der Knoten der hoechste im Patch
+                            // und der Sedimenttransport fast 0, soll er durch die Fehlerkorrektur nicht weiter wachsen
+                            ? cmds[j].wlambda * (smd.isHighest ? smd.lambdaQs : 1.)
+                            // Boden will erodieren: ist der Knoten der tiefste im Patch und der Sedimenttransport
+                            // fast 0, soll er durch die Fehlerkorrektur nicht weiter erodieren
+                            : (smd.isDeepest ? smd.lambdaQs : 1.));
+                    corrZ[j] = sj;
+                    if (sj < 0.)
+                        corrNeg += sj;
+                    else
+                        corrPos += sj;
+                }
+                // beide Vorzeichenseiten auf die kleinere Menge kuerzen -> es wird nur umverteilt
+                final double corrMin = Math.min(-corrNeg, corrPos);
+                for (int j = 0; j < 3; j++) {
+                    corrZ[j] = (corrMin > 0.)
+                            ? corrZ[j] * corrMin / ((corrZ[j] < 0.) ? -corrNeg : corrPos) / (1. - smds[j].porosity)
+                            : 0.;
+                }
+            }
+
+            // ----------------------------------------------------------------
+            // volumentreue Verteilung der Elementdivergenz auf die Knoten:
+            // area*dQgdS [m3/s Feststoff] verlaesst das Element (> 0 Erosion, < 0 Ablagerung) und wird vollstaendig
+            // auf die drei Knoten verteilt. Gewichte: Massenmatrix mit dem Austauschfaktor gl (Gefaelle, Transport,
+            // Benetzung), normiert auf Summe 1; Erosion zusaetzlich mit lambda (Material ueber dem
+            // nichterodierbaren Horizont), Ablagerung mit wlambda (nicht an trockenen Knoten)
+            // ----------------------------------------------------------------
+            final double[] zShare = new double[3];
+            {
+                final boolean deposition = dQgdS < 0;
+                double shareSum = 0.;
+                for (int j = 0; j < 3; j++) {
+                    final SedimentModel2DData smd = smds[j];
+                    double share = 0.;
+                    for (int l = 0; l < 3; l++) {
+                        double gl = 1.;
+                        if (l != j) {
+                            if (deposition) {
+                                if (smds[l].z > smd.z) { // abgelegener Knoten liegt unterhalb
+                                    gl = cmds[j].wlambda * smds[l].lambdaQs
+                                            * Math.max(0., 1. - (smds[l].z - smd.z) / ele.distance[l][j]);
+                                }
+                            } else {
+                                if (!(smds[l].z > smd.z)) { // abgelegener Knoten liegt oberhalb
+                                    gl = smd.lambdaQs * smds[l].lambda
+                                            * Math.max(0., 1. - (smd.z - smds[l].z) / ele.distance[l][j]);
+                                }
+                            }
+                        }
+                        share += ((l == j) ? 1. / 6. : 1. / 12.) * gl * (deposition ? cmds[l].wlambda : 1.);
+                    }
+                    if (!deposition)
+                        share *= smd.lambda;
+                    zShare[j] = share;
+                    shareSum += share;
+                }
+                if (shareSum > 1.E-12) {
+                    for (int j = 0; j < 3; j++)
+                        zShare[j] = ele.area * dQgdS * zShare[j] / shareSum / (1. - smds[j].porosity);
+                } else { // kein Knoten kann aufnehmen bzw. abgeben
+                    zShare[0] = zShare[1] = zShare[2] = 0.;
+                }
+            }
+
+            // ----------------------------------------------------------------
             // zusaetzliche Bodenschubspannung aus der Sekundaerstroemung
             // (nur in vollstaendig nassen Elementen und nur im 2D-Fall; basiert das
             // Sedimentmodell auf dem CurrentModel3D, ist das Verschwenken der
@@ -1203,8 +1291,11 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
                         double reduceFactor = (Math.abs(cureq1_mean * cmd.totaldepth) + 1.) * bottomslope;
                         reduceFactor *= reduceFactor * reduceFactor;
                         // reduceFactor *= reduceFactor; // hoch 6
-                        // final double chezy = cmd.kst * Math.pow(cmd.totaldepth, 1./6.);
-                        final double chezy = Math.sqrt(PhysicalParameters.G * smd.cv / smd.bedDragCoeff); // siehe Berechnung des grainShearStress
+                        // Chezy-Beiwert der Hauptstroemung (bestimmt das Geschwindigkeitsprofil und damit beta): Gesamtrauheit aus dem
+                        // Reibungsbeiwert des Stroemungsmodells, bottomFrictionCoefficient = (nu + g/C^2) * |u| (Korn, Form, Bewuchs);
+                        // der Betrag r der gedrehten Schubspannung bleibt die Kornreibung des Sedimentmodells
+                        final double chezy = (cmd.cv > 0. && cmd.bottomFrictionCoefficient > 0.)
+                                ? Math.sqrt(PhysicalParameters.G * cmd.cv / cmd.bottomFrictionCoefficient) : 0.; // 0 -> beta = 0
                         final double alphaStar = 1; // 1 nach MIKE 21C mit gravitationellem Transport; 0.5 ohne grav. Transport;
                         final double beta = alphaStar * 2. / PhysicalParameters.KARMANCONSTANT
                                 / PhysicalParameters.KARMANCONSTANT * Math.max(0.,
@@ -1215,8 +1306,10 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
                         final double coeff = beta * r / (ALPHA * cv * cv) * PhysicalParameters.G * cmd.totaldepth
                                 * (cmd.u * detady - cmd.v * detadx)
                                 / reduceFactor;
-                        local_tau_bx_extra -= coeff * (-cmd.v) * ele.area;
-                        local_tau_by_extra -= coeff * (+cmd.u) * ele.area;
+                        // Elementmittel der drei Knotenbeitraege (ele.area / 3.): die Summe geht an alle drei Knoten und wird dort
+                        // durch die Summe der Elementflaechen geteilt -> flaechengewichtetes Knotenmittel
+                        local_tau_bx_extra -= coeff * (-cmd.v) * ele.area / 3.;
+                        local_tau_by_extra -= coeff * (+cmd.u) * ele.area / 3.;
                     }
                 }
 
@@ -1249,11 +1342,19 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
                 // smoothing-term
                 result_d50_i -= (koeffmat[j][1] * d50dx + koeffmat[j][2] * d50dy) * nu_sed * cmd.wlambda * ele.area; // spontaner und gravitationeller Transport
 
-                // Fehlerkorrektur Z
-                double resCorrect = -tau_z * (koeffmat[j][1] * lambda_x + koeffmat[j][2] * lambda_y) * localResZTransport; // multiplication with area is done later
+                // Fehlerkorrektur Z: siehe corrZ (im Element begrenzt, Summe null)
 
-                // gravitioneller Transport, herunter rollern mit max. wc/4 inklusive Projektion in die Ebene
-                double result_Z_i = -(koeffmat[j][1] * dzdx + koeffmat[j][2] * dzdy) * nu_sed * ele.area;
+                // gravitioneller Transport, herunter rollern mit max. wc/4 inklusive Projektion in die Ebene:
+                // die Diffusion -(grad(phi_j) * grad(z)) * nu_sed * area als Kantenfluesse; der abgebende Knoten
+                // begrenzt mit seinem lambda, die Summe (Feststoff) ueber die drei Knoten bleibt null
+                double result_Z_i = 0.;
+                for (int l = 0; l < 3; l++) {
+                    if (l == j)
+                        continue;
+                    final double kjl = -(koeffmat[j][1] * koeffmat[l][1] + koeffmat[j][2] * koeffmat[l][2]) * nu_sed * ele.area;
+                    final double fl = kjl * (smds[l].z - smd.z); // > 0: Knoten j gibt ab, < 0: Knoten l gibt ab
+                    result_Z_i += fl * ((fl > 0.) ? smd.lambda : smds[l].lambda) * (1. - porosity_mean) / (1. - smd.porosity);
+                }
                 for (int l = 0; l < 3; l++) {
                     final double vorfak = ele.area * ((l == j) ? 1. / 6. : 1. / 12.);
 
@@ -1278,17 +1379,17 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
                             }
                         }
                     }
-                    result_Z_i -= vorfak * terms_z[l] * gl;
+                    // die Elementdivergenz der Exnergleichung wird volumentreu ueber zShare verteilt
                     result_d50_i -= vorfak * terms_d50[l] * gl;
                 }
 
                 synchronized (smd) {
                     smd.rC += result_SKonc_i;
-                    smd.rZTransport += result_Z_i;
+                    smd.rZTransport += result_Z_i + zShare[j];
                     smd.rd50 += result_d50_i;
 
                     smd._bottomslope += bottomslope * ele.area;
-                    smd.rZCorrect += resCorrect * ele.area / 3.;
+                    smd.rZCorrect += corrZ[j];
 
                     // Test ob der Knoten tiefster / hoester im Patch ist
                     smd._isDeepest &= ((smd.z > smds[(j + 1) % 3].z + smd.bound)
@@ -1303,6 +1404,8 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             for (int j = 0; j < 3; j++) {
                 SedimentModel2DData smd = smds[j];
                 synchronized (smd) {
+                    // Aenderung des Schwebstoffvorrats (z.B. beim Trockenfallen) am Knoten selbst buchen
+                    smd.rZTransport += ele.area / 3. * smd.dhCdt / (1. - smd.porosity);
                     smd._bottomslope += eleSedimentData.bottomslope * ele.area;
                 }
             }
@@ -1386,6 +1489,20 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
         smd.lambda = Math.min(1, Math.max(0., smd.zh - smd.z) / smd.bound);
 
         smd.bedloadVector = bl.getLoadVector(dof);
+        // Begrenzung des Geschiebetransports auf das, was der Film ueber dem nichterodierbaren Horizont in einem
+        // morphologischen Zeitschritt hergibt (unabhaengig von der Transportformel):
+        // |q| <= (zh - z) * (1 - porosity) * sqrt(lumpedMass) / (FILM_SAFETY * dt * morphFactor)
+        if (currentTimeStep > 0.) {
+            final double qNorm = Math.hypot(smd.bedloadVector[0], smd.bedloadVector[1]);
+            final double qMax = Math.max(0., smd.zh - smd.z) * (1. - smd.porosity) * Math.sqrt(dof.lumpedMass)
+                    / (FILM_SAFETY * currentTimeStep * morphFactor);
+            if (qNorm > qMax) {
+                final double qFactor = qMax / qNorm;
+                smd.bedloadVector[0] *= qFactor;
+                smd.bedloadVector[1] *= qFactor;
+                smd.bedload *= qFactor;
+            }
+        }
 
         if (smd.bconc != null) {
             smd.sC = smd.bconc.getValue(t);
@@ -2300,6 +2417,10 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
         double fP = 1.0 + 0.3 * P * P * (H / (H + 0.05));
         // Relaxationszeit (beeinflusst durch Turbulenz)
         final double Ts = H / (smd.wc * fP);
+        // Relaxation ueber den Zeitschritt exakt integriert: (1 - exp(-dt/Ts)) / dt statt 1/Ts.
+        // Explizit mit 1/Ts schwingt die Konzentration ueber die Gleichgewichtskonzentration hinaus,
+        // sobald Ts < dt wird (grobes Korn, flaches Wasser); fuer dt << Ts geht der Ausdruck in 1/Ts ueber.
+        final double relax = currentTimeStep > 0. ? -Math.expm1(-currentTimeStep / Ts) / currentTimeStep : 1. / Ts;
 
         double rvalue;
 
@@ -2309,11 +2430,11 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             diffC = min(diffC, max(0., 1. / SedimentModel2D.morphFactor * (smd.zh - smd.z) * (1. - smd.porosity)
                     / max(CurrentModel2D.WATT, cmd.totaldepth) * cmd.wlambda));
 
-            rvalue = diffC / Ts;
+            rvalue = diffC * relax;
 
         } else { // sedimentation
 
-            rvalue = diffC / Ts;
+            rvalue = diffC * relax;
             // weitere Daempfung durch Boeschungswinkel
             rvalue /= smd.bottomslope;
 
@@ -2386,7 +2507,20 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             // end of update
         }
 
+        currentTimeStep = dt;
         setBoundaryConditions();
+
+        // Aenderung des Schwebstoffvorrats h*sC seit dem letzten Zeitschritt bei festgehaltener Sohle
+        final boolean firstStep = previousTimeStep == 0.0;
+        Arrays.stream(fenet.getDOFs()).parallel().forEach(dof -> {
+            final SedimentModel2DData smd = dof_data[dof.number];
+            final CurrentModel2DData cmd = dof_currentdata[dof.number];
+            final double depth = Math.max(0., cmd.totaldepth);
+            smd.dhCdt = firstStep ? 0.
+                    : (Math.max(0., depth - (smd.z - smd.zStorage)) * smd.sC - smd.hC) / dt;
+            smd.hC = depth * smd.sC;
+            smd.zStorage = smd.z;
+        });
 
         maxTimeStep = Double.MAX_VALUE;
 
@@ -2433,19 +2567,8 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             smd.isHighest = smd._isHighest;
             smd._isHighest = true;
 
-            if (smd.isDeepest && smd.rZCorrect > 0.) // ist der Knoten der tiefste Knoten im Patch und ist der
-                                                     // Sedimenttransport fast 0 wird verhindert, dass der Knoten durch
-                                                     // Fehlerkorrektur weiter erodiert
-                smd.rZCorrect *= smd.lambdaQs;
-            if (smd.isHighest && smd.rZCorrect < 0.) // ist der Knoten der hoechste Knoten im Patch und ist der
-                                                     // Sedimenttransport fast 0 wird verhindert, dass der Knoten durch
-                                                     // Fehlerkorrektur weiter waechst
-                smd.rZCorrect *= smd.lambdaQs;
-
-            // keine Fehlerkorrektur bei Boden will aufwachsen
-            if (smd.rZCorrect < 0.)
-                smd.rZCorrect *= smd.lambda // aber nichterodierbarer Knoten
-                        * cmd.wlambda; // an trockenen Knoten
+            // die Begrenzung der Fehlerkorrektur (tiefster / hoechster Knoten im Patch, nichterodierbarer bzw.
+            // trockener Knoten) erfolgt volumentreu im Element, siehe corrZ in ElementApproximation
 
             // Variable Adams-Bashforth 2. Ordnung
             double rC = beta0 * smd.rC + beta1 * smd.dsCdt; // zusaetzlichen Stabilisierung in Anlehnung am expliziten
@@ -2472,7 +2595,7 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             // auch eine Wirkung auf die Kornanpassung
             final double newZ = smd.z + dt * rZ * morphFactor;
             if (rZ < 0. && -newZ >= cmd.eta) // sedimentieren
-                rZ = (-cmd.eta - smd.z) / dt / morphFactor;
+                rZ = Math.min(0., (-cmd.eta - smd.z) / dt / morphFactor); // nur die Ablagerung kuerzen, nie erodieren
             // ich kenne den Zeitschritt und den morphologischen Faktor - kann also rZ so
             // anpassen, dass das neu z nicht unter dem nichterodierbaren Horizont liegt ->
             // dies hat auch eine Wirkung auf die Kornanpassung
@@ -2570,7 +2693,7 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             }
 
             if (withSoilModel3DData) {
-                ((SoilModel3DData) smd).timeStep(this.time, dt);
+                ((SoilModel3DData) smd).timeStep(this.time, dt, morphFactor);
             }
             boolean rIsNaN = Double.isNaN(rZ) || Double.isNaN(rC);
             if (rIsNaN) {

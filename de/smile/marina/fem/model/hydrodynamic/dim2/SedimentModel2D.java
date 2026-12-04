@@ -2417,10 +2417,6 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
         double fP = 1.0 + 0.3 * P * P * (H / (H + 0.05));
         // Relaxationszeit (beeinflusst durch Turbulenz)
         final double Ts = H / (smd.wc * fP);
-        // Relaxation ueber den Zeitschritt exakt integriert: (1 - exp(-dt/Ts)) / dt statt 1/Ts.
-        // Explizit mit 1/Ts schwingt die Konzentration ueber die Gleichgewichtskonzentration hinaus,
-        // sobald Ts < dt wird (grobes Korn, flaches Wasser); fuer dt << Ts geht der Ausdruck in 1/Ts ueber.
-        final double relax = currentTimeStep > 0. ? -Math.expm1(-currentTimeStep / Ts) / currentTimeStep : 1. / Ts;
 
         double rvalue;
 
@@ -2430,11 +2426,11 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             diffC = min(diffC, max(0., 1. / SedimentModel2D.morphFactor * (smd.zh - smd.z) * (1. - smd.porosity)
                     / max(CurrentModel2D.WATT, cmd.totaldepth) * cmd.wlambda));
 
-            rvalue = diffC * relax;
+            rvalue = diffC / Ts;
 
         } else { // sedimentation
 
-            rvalue = diffC * relax;
+            rvalue = diffC / Ts;
             // weitere Daempfung durch Boeschungswinkel
             rvalue /= smd.bottomslope;
 

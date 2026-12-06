@@ -29,7 +29,7 @@ import de.smile.marina.fem.DOF;
 /**Van Rijn (1984, 1993) proposed a simplified formula for bed-load transport in current only conditions
  * and recalibrated using measured bed load transport data (Van Rijn 2007)
  * @author Peter Milbradt
- * @version 4.12.4
+ * @version 4.12.5
  */
 public class BedLoad2DvanRijn2007 implements BedLoad2DFormulation {
     /* Gueltigkeitsbereich 0.2mm < d50 < 2mm */
@@ -65,10 +65,11 @@ public class BedLoad2DvanRijn2007 implements BedLoad2DFormulation {
                 smd.bedload = Math.min(Math.max(((smd.bottomslope - 1.) > smd.innerFrictionAngle) ? 1. : 0., cmd.cv) * Math.max(0., smd.zh - smd.z) * (1. - smd.porosity), smd.bedload);
 
                 // dirctional bed load
-                smd.bedloadVector[0] = smd.bedload * cmd.u;
-                smd.bedloadVector[1] = smd.bedload * cmd.v;
-                
-                smd.bedload = Math.hypot(smd.bedloadVector[0], smd.bedloadVector[1]);
+                // in Richtung der Sohlschubspannung (enthaelt die Ablenkung durch die Sekundaerstroemung)
+                final double normTauB = Math.hypot(cmd.tauBx, cmd.tauBy);
+                smd.bedload *= cmd.cv;
+                smd.bedloadVector[0] = smd.bedload * ((normTauB > 0.) ? cmd.tauBx / normTauB : cmd.u / cmd.cv);
+                smd.bedloadVector[1] = smd.bedload * ((normTauB > 0.) ? cmd.tauBy / normTauB : cmd.v / cmd.cv);
             }
         }
         return smd.bedloadVector;

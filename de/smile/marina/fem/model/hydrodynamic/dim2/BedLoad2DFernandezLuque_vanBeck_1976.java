@@ -30,7 +30,7 @@ import de.smile.marina.fem.DOF;
  * Fernandez-Luque and van Beck (1976)
  * Anpassung von Meyer-Peter Mueller fuer geringere Transporte
  * @author Peter Milbradt
- * @version 4.12.4
+ * @version 4.12.5
  */
 public class BedLoad2DFernandezLuque_vanBeck_1976 implements BedLoad2DFormulation {
     /* Gueltigkeitsbereich 0.4mm < d50 < 29mm */
@@ -58,8 +58,9 @@ public class BedLoad2DFernandezLuque_vanBeck_1976 implements BedLoad2DFormulatio
 //        double CSF = smd.CSF; // variable
           double CSF = 0.047; // fest nach Meyer-Peter und Mueller (1948)
 
-        double sfx = ((smd.bedDragCoeff * cmd.u) * cmd.wlambda * PhysicalParameters.RHO_WATER + smd.tau_bx_extra) / ((PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) * PhysicalParameters.G * smd.d50);
-        double sfy = ((smd.bedDragCoeff * cmd.v) * cmd.wlambda * PhysicalParameters.RHO_WATER + smd.tau_by_extra) / ((PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) * PhysicalParameters.G * smd.d50);
+        // tau_extra ist wie bedDragCoeff * u eine kinematische Schubspannung [m^2/s^2] (vgl. tauB in CurrentModel2D)
+        double sfx = (smd.bedDragCoeff * cmd.u * cmd.wlambda + smd.tau_bx_extra) * PhysicalParameters.RHO_WATER / ((PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) * PhysicalParameters.G * smd.d50);
+        double sfy = (smd.bedDragCoeff * cmd.v * cmd.wlambda + smd.tau_by_extra) * PhysicalParameters.RHO_WATER / ((PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) * PhysicalParameters.G * smd.d50);
 
         double sf = Math.hypot(sfx, sfy);
 

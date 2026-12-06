@@ -28,7 +28,7 @@ import de.smile.marina.fem.DOF;
 
 /** wie in Delft3D implementiert
  * @author Peter Milbradt
- * @version 4.12.4
+ * @version 4.12.5
  */
 public class BedLoad2DvanRijn84 implements BedLoad2DFormulation {
     /* Gueltigkeitsbereich 0.2mm < d50 < 2mm */
@@ -72,8 +72,10 @@ public class BedLoad2DvanRijn84 implements BedLoad2DFormulation {
         smd.bedload = Math.min(cmd.cv*Math.max(0.,smd.zh - smd.z)*(1. - smd.porosity), smd.bedload);
         
         // dirctional bed load
-        smd.bedloadVector[0] = smd.bedload * cmd.u / cmd.cv;
-        smd.bedloadVector[1] = smd.bedload * cmd.v / cmd.cv;
+        // in Richtung der Sohlschubspannung (enthaelt die Ablenkung durch die Sekundaerstroemung)
+        final double normTauB = Math.hypot(cmd.tauBx, cmd.tauBy);
+        smd.bedloadVector[0] = smd.bedload * ((normTauB > 0.) ? cmd.tauBx / normTauB : cmd.u / cmd.cv);
+        smd.bedloadVector[1] = smd.bedload * ((normTauB > 0.) ? cmd.tauBy / normTauB : cmd.v / cmd.cv);
 
         return smd.bedloadVector;
     }

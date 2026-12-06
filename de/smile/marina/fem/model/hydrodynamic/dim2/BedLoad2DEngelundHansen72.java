@@ -30,7 +30,7 @@ import de.smile.marina.fem.DOF;
  * Total-Transportformulation by Engelund und Hansen (1972)
  *
  * @author Peter Milbradt
- * @version 4.12.4
+ * @version 4.12.5
  */
 public class BedLoad2DEngelundHansen72 implements BedLoad2DFormulation {
     /* Gueltigkeitsbereich 0.15mm < d50 < 1mm */
@@ -72,9 +72,11 @@ public class BedLoad2DEngelundHansen72 implements BedLoad2DFormulation {
         // nicht mehr transportieren als ueber dem nicht erodierbarem Horizont vohanden ist
         smd.bedload = Math.min(Math.max(0., smd.zh - smd.z) * (1. - smd.porosity), smd.bedload);
 
-        smd.bedloadVector[0] = smd.bedload * cmd.u;
-        smd.bedloadVector[1] = smd.bedload * cmd.v;
+        // Richtung der Sohlschubspannung (enthaelt die Ablenkung durch die Sekundaerstroemung)
+        final double normTauB = Math.hypot(cmd.tauBx, cmd.tauBy);
         smd.bedload *= cv;
+        smd.bedloadVector[0] = smd.bedload * ((normTauB > 0.) ? cmd.tauBx / normTauB : cmd.u / cv);
+        smd.bedloadVector[1] = smd.bedload * ((normTauB > 0.) ? cmd.tauBy / normTauB : cmd.v / cv);
         
         return smd.bedloadVector;
     }

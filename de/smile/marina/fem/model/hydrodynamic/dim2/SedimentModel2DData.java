@@ -32,11 +32,12 @@ import java.util.*;
 
 /**
  * @author Peter Milbradt
- * @version 4.12.4
+ * @version 4.12.5
  */
 public class SedimentModel2DData extends SedimentProperties implements ModelData {
 
     private static int id = NO_MODEL_DATA; // Zustandsgroessen
+    double P; // Rouse-Zahl wc / (kappa * uStar)
     double u, v; // tiefenintegrierte Geschwindigkeiten, werden durch sekundaerstroemung
                  // angepasst
     double cv;

@@ -28,7 +28,7 @@ import de.smile.marina.fem.DOF;
 
 /** van Rijn 1984
  * @author Peter Milbradt
- * @version 4.12.4
+ * @version 4.12.5
  */
 public class SuspendedLoad2DvanRijn1984 implements SuspendedLoad2DFormulation {
 
@@ -158,8 +158,9 @@ public class SuspendedLoad2DvanRijn1984 implements SuspendedLoad2DFormulation {
 
         double CSF = sdata.CSF; // variable
 
-        double sfx = ((sdata.bedDragCoeff * currentmodeldata.u) * PhysicalParameters.RHO_WATER + sdata.tau_bx_extra) / ((PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) * PhysicalParameters.G * sdata.d50);
-        double sfy = ((sdata.bedDragCoeff * currentmodeldata.v) * PhysicalParameters.RHO_WATER + sdata.tau_by_extra) / ((PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) * PhysicalParameters.G * sdata.d50);
+        // tau_extra ist wie bedDragCoeff * u eine kinematische Schubspannung [m^2/s^2] (vgl. tauB in CurrentModel2D)
+        double sfx = (sdata.bedDragCoeff * currentmodeldata.u + sdata.tau_bx_extra) * PhysicalParameters.RHO_WATER / ((PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) * PhysicalParameters.G * sdata.d50);
+        double sfy = (sdata.bedDragCoeff * currentmodeldata.v + sdata.tau_by_extra) * PhysicalParameters.RHO_WATER / ((PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER) * PhysicalParameters.G * sdata.d50);
 
         double sf = Math.hypot(sfx, sfy);
         sf *= sdata.lambda; // decreasing depending on not erodible bottom

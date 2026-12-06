@@ -31,7 +31,7 @@ import de.smile.math.Function;
  * nach Zanke in Holz Lehrunterlagen
  *
  * @author Peter Milbradt
- * @version 4.12.4
+ * @version 4.12.5
  */
 public class BedLoad2DZanke implements BedLoad2DFormulation {
 
@@ -64,11 +64,14 @@ public class BedLoad2DZanke implements BedLoad2DFormulation {
                 return smd.bedloadVector; // Peter 28.04.2019
 
             // Friction velocity
-            double ufx = cmd.u * PhysicalParameters.sqrtG / Cs;
-            double ufy = cmd.v * PhysicalParameters.sqrtG / Cs;
-            // Shields function of load particles
-            double sfx = (ufx * ufx) / Factor * cmd.u / cmd.cv + smd.tau_bx_extra / Cs; // Peter 04.12.08
-            double sfy = (ufy * ufy) / Factor * cmd.v / cmd.cv + smd.tau_by_extra / Cs; // Peter 04.12.08
+            final double uf = cmd.cv * PhysicalParameters.sqrtG / Cs;
+            // Shields function of load particles: Betrag aus der Kornreibung nach Zanke, Richtung der Sohlschubspannung
+            // inkl. Ablenkung durch die Sekundaerstroemung (tau_extra / bedDragCoeff = tan(delta) * |u| quer zur Stroemung)
+            final double sf0 = (uf * uf) / Factor;
+            final double ex = cmd.u + ((smd.bedDragCoeff > 0.) ? smd.tau_bx_extra / smd.bedDragCoeff : 0.);
+            final double ey = cmd.v + ((smd.bedDragCoeff > 0.) ? smd.tau_by_extra / smd.bedDragCoeff : 0.);
+            double sfx = sf0 * ex / cmd.cv;
+            double sfy = sf0 * ey / cmd.cv;
 
             sfx *= Math.min(1., Math.max(0., smd.zh - smd.z) / (smd.d50 * 5.)); // decreasing depending on not erodible bottom // Peter 18.08.2010
             sfy *= Math.min(1., Math.max(0., smd.zh - smd.z) / (smd.d50 * 5.)); // decreasing depending on not erodible bottom // Peter 18.08.2010

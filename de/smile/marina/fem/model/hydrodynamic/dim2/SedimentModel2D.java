@@ -49,7 +49,7 @@ import java.util.logging.Logger;
  * load, suspened transport and bottom evolution
  * 
  * @author Peter Milbradt
- * @version 4.12.5
+ * @version 4.12.6
  */
 public class SedimentModel2D extends TimeDependentFEApproximation implements FEModel, TicadModel, TimeDependentModel {
 
@@ -1138,6 +1138,11 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             double eleSed = 1.; // Indikator ob in diesem Element ein Knoten teiltrocken ist
             double morph_x = 0.;
             double morph_y = 0.;
+            // Stabilisierungsgeschwindigkeit der Exnergleichung: Bodenwanderung nur aus dem Geschiebe,
+            // dazu die vom Bodenverlauf unabhaengige Schwebstoffgeschwindigkeit u*C/(1-n)
+            double morphB_x = 0., morphB_y = 0.; // Geschiebeanteil von u_bank
+            double susp_x = 0., susp_y = 0.;     // u*C/(1-n)
+            double dQbxdx = 0., dQbydy = 0.;     // Divergenz des Geschiebetransports
 
             // compute element derivations
             // -------------------------------------------------------------------
@@ -1162,6 +1167,13 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
                 morph_x += 1. / 3. * smd.u_bank; // mittlere Geschwindigkeit mit der sich Sedimentpakete bewegen
                 morph_y += 1. / 3. * smd.v_bank;
 
+                morphB_x += 1. / 3. * smd.bedloadVector[0] / (1. - smd.porosity) / Math.max(cmd.totaldepth, 0.1) * cmd.wlambda;
+                morphB_y += 1. / 3. * smd.bedloadVector[1] / (1. - smd.porosity) / Math.max(cmd.totaldepth, 0.1) * cmd.wlambda;
+                susp_x += 1. / 3. * smd.sC * smd.u / (1. - smd.porosity) * cmd.wlambda;
+                susp_y += 1. / 3. * smd.sC * smd.v / (1. - smd.porosity) * cmd.wlambda;
+                dQbxdx += smd.bedloadVector[0] * koeffmat[j][1];
+                dQbydy += smd.bedloadVector[1] * koeffmat[j][2];
+
                 dQxdx += smd.qTotal_x * koeffmat[j][1];
                 dQydy += smd.qTotal_y * koeffmat[j][2];
 
@@ -1183,18 +1195,20 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             // Divergenz des totalen Transports [m/s Feststoff]
             final double dQgd = dQxdx + dQydy;
 
-            double lambda_x = -1. / (1. - porosity_mean) * dQgd * dzdx / bs2;
-            double lambda_y = -1. / (1. - porosity_mean) * dQgd * dzdy / bs2;
+            // implizite Bodenwanderung nur aus der Divergenz des Geschiebetransports
+            final double dQbd = dQbxdx + dQbydy;
+            double lambda_x = -1. / (1. - porosity_mean) * dQbd * dzdx / bs2;
+            double lambda_y = -1. / (1. - porosity_mean) * dQbd * dzdy / bs2;
             final double uG = 1.E-7;
             final double oG = 1.E-6;
             if (bs2 < oG) {
                 if (bs2 > uG) { // Morphen: stetiger Uebergang von 0 bei uG auf das Gewicht bs / (bs2 + 0.25) des steileren Bereichs bei oG
                     final double lambda = (bs2 - uG) / (oG - uG) * bs / (bs2 + 0.25);
-                    lambda_x = lambda * lambda_x + (1 - lambda) * morph_x;
-                    lambda_y = lambda * lambda_y + (1 - lambda) * morph_y;
+                    lambda_x = lambda * lambda_x + (1 - lambda) * morphB_x;
+                    lambda_y = lambda * lambda_y + (1 - lambda) * morphB_y;
                 } else {
-                    lambda_x = morph_x;
-                    lambda_y = morph_y;
+                    lambda_x = morphB_x;
+                    lambda_y = morphB_y;
                 }
             } else {
                 double lambda = bs / (bs2 + 0.25); // 1 bei bs=0,5
@@ -1204,14 +1218,12 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
                     // Exponentieller Abfall Richtung 0 fuer alles was steiler als 31° ist
                     lambda = lambda * Math.exp(-(bs - bs_crit) * 4.0);
                 }
-                lambda_x = lambda * lambda_x + (1 - lambda) * morph_x;
-                lambda_y = lambda * lambda_y + (1 - lambda) * morph_y;
+                lambda_x = lambda * lambda_x + (1 - lambda) * morphB_x;
+                lambda_y = lambda * lambda_y + (1 - lambda) * morphB_y;
             }
-            lambda_x = (lambda_x * eleSed + (1 - eleSed) * morph_x);
-            lambda_y = (lambda_y * eleSed + (1 - eleSed) * morph_y);
+            lambda_x = (lambda_x * eleSed + (1 - eleSed) * morphB_x) + susp_x;
+            lambda_y = (lambda_y * eleSed + (1 - eleSed) * morphB_y) + susp_y;
 
-            // lambda_x = morph_x;
-            // lambda_y = morph_y;
 
             final double current_mean = Math.sqrt(u_mean*u_mean + v_mean*v_mean);
             double localResC = 0., localResZTransport = 0., localResD50 = 0.;

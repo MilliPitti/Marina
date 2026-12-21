@@ -89,6 +89,7 @@ public class SedimentDat {
             if(bedLoadFormulation.value().equals("EngelundHansen_1967")) this.bl = new BedLoad2DEngelundHansen67();
             if(bedLoadFormulation.value().equals("EngelundHansen67"))   this.bl =  new BedLoad2DEngelundHansen67();
             if(bedLoadFormulation.value().equals("EngelundHansen72"))   this.bl =  new BedLoad2DEngelundHansen72();
+            if(bedLoadFormulation.value().equals("EngelundFredsoe_1976")) this.bl =  new BedLoad2DEngelundFredsoe1976();
             if(bedLoadFormulation.value().equals("CamenenLarson2005"))  this.bl =  new BedLoad2DCL2005();
             if(bedLoadFormulation.value().equals("Zanke"))              this.bl =  new BedLoad2DZanke();
             if(bedLoadFormulation.value().equals("EHWS"))               this.bl =  new BedLoad2DEHWS();

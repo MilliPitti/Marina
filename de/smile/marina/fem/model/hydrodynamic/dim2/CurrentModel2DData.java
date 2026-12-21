@@ -39,7 +39,7 @@ import java.util.*;
 /**
  * ModelDatas for shallow water equations
  *
- * @version 4.12.4
+ * @version 4.12.6
  * @author Peter Milbradt
  */
 public class CurrentModel2DData extends SurfaceWaterModelData {
@@ -218,6 +218,31 @@ public class CurrentModel2DData extends SurfaceWaterModelData {
      * @param depth Tiefe / im original hydraulischer Radius
      * @return Strickler-Beiwert [m^(1/3)/s] aus dem Inervall [1,Unendlich]
      */
+    /**
+     * Umkehrung von Nikuradse2Strickler(k_s, depth): aequivalente Sandrauheit zu einem Strickler-Beiwert bei der
+     * Wassertiefe depth (im Uebergangsbereich 0.1 m bis 0.5 m numerisch per Bisektion)
+     *
+     * @param kst   Strickler-Beiwert [m**1/3 / s]
+     * @param depth Wassertiefe [m]
+     * @return k_s [m]
+     */
+    public static double Strickler2Nikuradse(double kst, double depth) {
+        if (depth < 0.1)
+            return Strickler2Nikuradse(kst);
+        if (depth < 0.5) { // Mischbereich: Nikuradse2Strickler(k_s, depth) faellt mit k_s -> Bisektion in ln(k_s)
+            double lo = Math.log(1.E-6), hi = Math.log(1.E3);
+            for (int i = 0; i < 50; i++) {
+                final double mid = 0.5 * (lo + hi);
+                if (Nikuradse2Strickler(Math.exp(mid), depth) > kst)
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            return Math.exp(0.5 * (lo + hi));
+        }
+        return 14.84 * depth / Math.pow(10., kst * Math.pow(depth, 1. / 6.) / 17.72);
+    }
+
     public static double Nikuradse2Strickler(double k_s, double depth) {
         final double nonZerok_s = Math.max(1.E-6, k_s); // 1 mym
         if(depth<0.1){

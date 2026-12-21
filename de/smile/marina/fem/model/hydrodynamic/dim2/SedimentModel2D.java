@@ -97,9 +97,6 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
     public static double WATT = 0.05; // Wattgrenze des SedimentModell, eigentlich abhaengig von den
                                       // Gueltigkeitsgrenzen der Transportformel
 
-    static private final double ALPHA = .75; // coefficient for secondary flow [0.75 rough bottom, 1. smooth],
-                                             // die Beruecksichtigung der Bodenrauheit erfolgt ueber beta in der Formel
-
     boolean withSoilModel3DData = false;
     int modulo = 1;
     int wrtInt = 0;
@@ -411,14 +408,14 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
     }
 
     /**
-     * Berechnet den Kornreibungsbeiwert (Soulsby 1997) inkl. Duenenformrauheit.
+     * Berechnet den Kornreibungsbeiwert (Soulsby 1997). Ohne Duenenformrauheit: der Formwiderstand der Duenen
+     * bewegt kein Korn; er wirkt ueber die Gesamtreibung des Stroemungsmodells (ks_dune in CurrentModel2D) und
+     * ueber die daraus abgeleitete Schubgeschwindigkeit uStar (totalShearVelocity).
      */
     private void updateBedDragCoeff(SedimentModel2DData smd, CurrentModel2DData cmd) {
         smd.bedDragCoeff = 1. / 49.
                 * Math.pow(smd.d50 / Math.max(CurrentModel2D.WATT, cmd.totaldepth), 2. / 7.)
                 * Math.max(0.001, smd.cv);
-        // Duenenhoehen beruecksichtigen: einfacher Ansatz Van Rijn (1984b) und Engelund & Fredsøe (1982)
-        smd.bedDragCoeff *= (1. + 2.5 * smd.duneHeight / Math.max(0.01, smd.duneLength));
     }
 
     // ------------------------------------------------------------------------
@@ -476,6 +473,20 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
     }
 
     /**
+     * Schubgeschwindigkeit aus der Gesamtschubspannung des Stroemungsmodells (Korn-, Form- und Bewuchsrauheit):
+     * u* = sqrt(bottomFrictionCoefficient * cv), mindestens die Korn-Schubgeschwindigkeit sqrt(tauB / rho).
+     * Sie bestimmt die Turbulenz, die das Korn in Schwebe haelt (Ablosewirbel hinter den Duenen) und wird fuer
+     * alle Suspensionsgroessen verwendet: f_w und Energieterm (Bagnold1966),
+     * Rouse-Zahl P. Bewegungsbeginn, Geschiebe und Transportrichtung bleiben bei der Kornschubspannung tauB.
+     * Ohne Gesamtreibung (z.B. basedOnCurrentModel3D) gilt die Korn-Schubgeschwindigkeit.
+     */
+    private static double totalShearVelocity(CurrentModel2DData cmd, double tauB) {
+        if (tauB <= 1e-10)
+            return 0.0;
+        return Math.sqrt(Math.max(cmd.bottomFrictionCoefficient * cmd.cv, tauB / cmd.rho));
+    }
+
+    /**
      * Setzt bedDragCoeff und die daraus abgeleitete Bodenschubspannung (tauB, uStar)
      * konsistent zum aktuellen Anfangszustand (inkl. Duenenformrauheit). Wurde sC als
      * Gleichgewichtskonzentration initialisiert, wird sie mit der neuen Schubspannung
@@ -502,7 +513,7 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             }
             final double tauB = Math.hypot(cmd.tauBx, cmd.tauBy);
             smd.tauB = tauB;
-            smd.uStar = (tauB <= 1e-10) ? 0.0 : Math.sqrt(tauB / cmd.rho);
+            smd.uStar = totalShearVelocity(cmd, tauB);
 
             if (initialConcentrationIsEquilibrium)
                 smd.sC = sl.getConcentration(dof[j]);
@@ -1360,16 +1371,19 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             double local_tau_by_extra = 0.;
 
             if (!basedOnCurrentModel3D && eleCurrentData.iwatt == 0) {
-                final double detadx = eleCurrentData.dhdx;
-                final double detady = eleCurrentData.dhdy;
-                final double cureq1_mean = eleCurrentData.cureq1_mean;
-
+                // Gradienten des Geschwindigkeitsfeldes im Element fuer die Stromlinienkruemmung
+                double dudx = 0., dudy = 0., dvdx = 0., dvdy = 0.;
+                for (int l = 0; l < 3; l++) {
+                    dudx += cmds[l].u * koeffmat[l][1];
+                    dudy += cmds[l].u * koeffmat[l][2];
+                    dvdx += cmds[l].v * koeffmat[l][1];
+                    dvdy += cmds[l].v * koeffmat[l][2];
+                }
                 for (int j = 0; j < 3; j++) {
                     final SedimentModel2DData smd = smds[j];
                     final CurrentModel2DData cmd = cmds[j];
 
                     if (cmd.totaldepth > 0.1) {
-                        double reduceFactor = (Math.abs(cureq1_mean * cmd.totaldepth) + 1.) * bottomslope;
                         // Chezy-Beiwert der Hauptstroemung (bestimmt das Geschwindigkeitsprofil und damit beta): Gesamtrauheit aus dem
                         // Reibungsbeiwert des Stroemungsmodells, bottomFrictionCoefficient = (nu + g/C^2) * |u| (Korn, Form, Bewuchs);
                         // der Betrag r der gedrehten Schubspannung bleibt die Kornreibung des Sedimentmodells
@@ -1382,10 +1396,10 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
                         // final double beta = 7.*0.75;
                         final double cv = (cmd.cv >= 0.1) ? cmd.cv : 0.1;// max(cmd.cv, 0.1);
                         final double r = smd.bedDragCoeff / cv;
-                        final double coeff = beta * r / (ALPHA * cv * cv) * PhysicalParameters.G * cmd.totaldepth
-                                * (cmd.u * detady - cmd.v * detadx)
-                                / reduceFactor
-                                ;
+                        // Gleichgewichtsintensitaet der Sekundaerstroemung aus der Stromlinienkruemmung (wie Delft3D):
+                        // |u|^3 * kappa_s = u^2 dv/dx - u v (du/dx - dv/dy) - v^2 du/dy, I_e ~ h |u| / R_s
+                        final double coeff = beta * r / (cv * cv) * cmd.totaldepth
+                                * (-(cmd.u * cmd.u * dvdx - cmd.u * cmd.v * (dudx - dvdy) - cmd.v * cmd.v * dudy));
                         // Elementmittel der drei Knotenbeitraege (ele.area / 3.): die Summe geht an alle drei Knoten und wird dort
                         // durch die Summe der Elementflaechen geteilt -> flaechengewichtetes Knotenmittel
                         local_tau_bx_extra -= coeff * (-cmd.v) * ele.area / 3.;
@@ -1393,11 +1407,26 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
                     }
                 }
 
+                // Advektion der Sekundaerstroemungsintensitaet secI (u . grad secI) mit Stromlinien-Upwind
+                // (Galerkin + SUPG, Stabilisierungsparameter tau = L_ele / (2 |u|))
+                double dIdx = 0., dIdy = 0.;
+                for (int l = 0; l < 3; l++) {
+                    dIdx += smds[l].secI * koeffmat[l][1];
+                    dIdy += smds[l].secI * koeffmat[l][2];
+                }
+                final double um = Math.hypot(u_mean, v_mean);
+                final double uGradI = u_mean * dIdx + v_mean * dIdy;
+                final double lEle = Math.sqrt(2. * ele.area);
+                final double sd = (um > 1.E-6) ? 0.5 * lEle / um : 0.;
                 for (int j = 0; j < 3; j++) {
                     final SedimentModel2DData smd = smds[j];
+                    final double uGradN = u_mean * koeffmat[j][1] + v_mean * koeffmat[j][2];
+                    final double secRes = (uGradI / 3. + sd * uGradN * uGradI) * ele.area;
                     synchronized (smd) {
                         smd._tau_bx_extra += local_tau_bx_extra;
                         smd._tau_by_extra += local_tau_by_extra;
+                        smd._secRes += secRes;
+                        smd._secWet = true;
                     }
                 }
             }
@@ -1486,7 +1515,7 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
         smd.v = cmd.v;
         smd.cv = cmd.cv;
         final double tauB = Math.hypot(cmd.tauBx, cmd.tauBy);
-        smd.uStar = (tauB <= 1e-10) ? 0.0 : Math.sqrt(tauB / cmd.rho);
+        smd.uStar = totalShearVelocity(cmd, tauB);
         smd.tauB = tauB;
         // Rouse-Zahl, einmal je Knoten und Zeitschritt (Relaxationszeit in getSourceSunk, Drehung des Schwebstoffs)
         smd.P = smd.wc / (PhysicalParameters.KARMANCONSTANT * Math.max(smd.uStar, 1e-5));
@@ -1527,6 +1556,8 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             smd.d50 = smd.d50init;
             smd.sC = sl.getConcentration(dof);
         }
+
+        extrapolateOpenBoundary(dof, smd, cmd);
 
         if (smd.maintainedDepth > smd.z && smd.maintainedDepth - 0.001 <= smd.zh
                 && cmd.totaldepth > CurrentModel2D.WATT) { // einfache Variante des Baggern // ToDo Die Einschraenkung
@@ -1598,6 +1629,59 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
         // tau = rho * 1/49 * (d50/d)**(2/7) * u_mean * u_mean // Solsby
         updateBedDragCoeff(smd, cmd);
 
+    }
+
+    /**
+     * Offener Rand ohne Zuflussrandbedingung (z.B. Auslauf mit vorgegebenem Wasserstand): dort ist die Stroemung
+     * frei, das Sedimentmodell hat aber keine Vorgabe.
+     */
+    private static boolean isOpenBoundary(CurrentModel2DData cmd) {
+        return cmd.boundary && !cmd.inflowBoundaryCondition && !cmd.closedBoundary;
+    }
+
+    /**
+     * Extrapolation von Sohle z und Schwebstoffkonzentration sC an offenen Raendern ohne Sedimentrandbedingung,
+     * analog zu u, v in CurrentModel2D: der Randwert wird je benetztem Nachbarknoten um ein Zehntel der Differenz
+     * an dessen Wert herangezogen (Nachbarn, die selbst extrapoliert werden, mit einem Hundertstel) -> Nullgradient
+     * in Normalenrichtung. Bewusst nicht konservativ: was den offenen Rand erreicht, verlaesst das Gebiet; ohne
+     * Extrapolation landet der Auslaufknoten auf, weil ihm nur die Elementdivergenz der Innenseite zugeteilt wird.
+     * Es wird nur der eigene Knoten geschrieben (parallele Schleife), d50 bleibt unveraendert.
+     */
+    private void extrapolateOpenBoundary(DOF dof, SedimentModel2DData smd, CurrentModel2DData cmd) {
+        if (!isOpenBoundary(cmd) || cmd.totaldepth <= CurrentModel2D.WATT)
+            return;
+        final boolean extrapolateZ = smd.bz == null;
+        final boolean extrapolateC = smd.bconc == null;
+        if (!extrapolateZ && !extrapolateC)
+            return;
+        double z = smd.z;
+        double sC = smd.sC;
+        for (FElement elem : dof.getFElements()) {
+            for (int ll = 0; ll < 3; ll++) {
+                if (elem.getDOF(ll) == dof) {
+                    for (int ii = 1; ii < 3; ii++) {
+                        final int n = elem.getDOF((ll + ii) % 3).number;
+                        final CurrentModel2DData ncmd = dof_currentdata[n];
+                        if (ncmd.totaldepth > CurrentModel2D.WATT) {
+                            final SedimentModel2DData nsmd = dof_data[n];
+                            final double w = isOpenBoundary(ncmd) ? 0.01 : 0.1;
+                            if (extrapolateZ)
+                                z -= (z - nsmd.z) * w;
+                            if (extrapolateC)
+                                sC -= (sC - nsmd.sC) * w;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        if (extrapolateZ) {
+            smd.z = Math.min(z, smd.zh); // nicht unter den nichterodierbaren Horizont
+            if (!basedOnCurrentModel3D)
+                cmd.setBottomLevel(smd.z);
+        }
+        if (extrapolateC)
+            smd.sC = Math.max(0., sC);
     }
 
     // ------------------------------------------------------------------------
@@ -2601,9 +2685,38 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             smd._bottomslope = 0.;
 
             // Mittelung der zusaetzlichen Bodenschubspannung aus der Sekundaerstroemung
-            final double area = dof.lumpedMass * 3.;
-            smd.tau_bx_extra = smd._tau_bx_extra / area;
-            smd.tau_by_extra = smd._tau_by_extra / area;
+            // Relaxation der Sekundaerstroemungsintensitaet (Delft3D, Spiralstroemung):
+            // d secI/dt + u . grad secI = (I_e - secI) / T, T = L_a / |u|,
+            // L_a = (1 - 2 a) / (2 kappa^2 a) * h, a = sqrt(g) / (kappa C) <= 1/2
+            // secI ist die vorzeichenbehaftete Querkomponente von tau_extra: tau_extra = secI * (-v, u) / |u|
+            // Advektion und Relaxation explizit (T ist viel groesser als der Zeitschritt)
+            {
+                final double uu = Math.hypot(cmd.u, cmd.v);
+                if (smd._secWet && uu > 1.E-4 && cmd.totaldepth > 0.1) {
+                    // I_e als Mittel ueber die Voronoiflaeche des Knotens, teiltrockene Elemente tragen 0 bei
+                    final double tbxE = smd._tau_bx_extra / (3. * dof.lumpedMass);
+                    final double tbyE = smd._tau_by_extra / (3. * dof.lumpedMass);
+                    final double iE = (-cmd.v * tbxE + cmd.u * tbyE) / uu;
+                    final double chezy = (cmd.cv > 0. && cmd.bottomFrictionCoefficient > 0.)
+                            ? Math.sqrt(PhysicalParameters.G * cmd.cv / cmd.bottomFrictionCoefficient) : 0.;
+                    final double a = (chezy > 0.)
+                            ? Math.min(0.5, PhysicalParameters.sqrtG / PhysicalParameters.KARMANCONSTANT / chezy) : 0.5;
+                    final double la = (a > 1.E-6) ? (1. - 2. * a)
+                            / (2. * PhysicalParameters.KARMANCONSTANT * PhysicalParameters.KARMANCONSTANT * a) * cmd.totaldepth : 0.;
+                    final double tRel = la / uu;
+                    // Advektion mit der gelumpten Masse des Knotens (Voronoiflaeche), teiltrockene Elemente tragen 0 bei
+                    final double adv = smd._secRes / dof.lumpedMass;
+                    smd.secI = (tRel > 1.E-6) ? smd.secI + dt * ((iE - smd.secI) / tRel - adv) : iE;
+                    smd.tau_bx_extra = -smd.secI * cmd.v / uu;
+                    smd.tau_by_extra = smd.secI * cmd.u / uu;
+                } else {
+                    smd.secI = 0.;
+                    smd.tau_bx_extra = 0.;
+                    smd.tau_by_extra = 0.;
+                }
+                smd._secRes = 0.;
+                smd._secWet = false;
+            }
             smd._tau_bx_extra = 0.;
             smd._tau_by_extra = 0.;
 
@@ -2673,9 +2786,9 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             // Quell- und Senkterm zur Anpassung des d50
             double d50Source = smd.d50 * (1. - smd.porosity) * rZ / smd.bottomslope * smd.initialSorting;
             if (rZ < 0.) { // sedimentation
-                d50Source *= (1. - smd.dmin / smd.d50) / (1 + smd.tauB);
+                d50Source *= (1. - smd.dmin / smd.d50) / (1. - smd.dmin / smd.d50init);
             } else { // erosion
-                d50Source *= (1. - smd.d50 / smd.dmax) * (1 + smd.tauB / (1 + smd.tauB));
+                d50Source *= (1. - smd.d50 / smd.dmax) / (1. - smd.d50init / smd.dmax);
             }
             rd50 += d50Source; // Aenderung der Korndurchmesser beruecksichtigen
             smd.setD50(smd.d50 + dt * rd50 * morphFactor);
@@ -2719,9 +2832,6 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             predictedDuneHeight /= (1. + waveBreaking); // bei wavebreaking verschwinden Bodenformen
             predictedDuneHeight /= smd.bottomslope; // bei steilen Gradienten verschwinden Bodenformen
 
-            // Flemming, Yalin, vanRijn
-            final double predictedDuneLength = SedimentModel2DData.getYalinDuneLength(smd.duneHeight);
-
             double dhSource = ((predictedDuneHeight - smd.duneHeight) > 0)
                     ? 1. / PhysicalParameters.G
                             * Math.min(smd.bedload, (predictedDuneHeight - smd.duneHeight))
@@ -2732,30 +2842,31 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
                 dhSource /= (1. + Math.abs(rZ)); // bei starker Bodenevolution kleineres Anwachsen der Duehnenhoehe
                 smd.duneHeight += dhSource * dt * morphFactor;
                 smd.duneHeight = Math.min(smd.duneHeight, predictedDuneHeight);
-                // umdrehen der Richtung, wenn notwendig
-                if (scalarProduct(tauBx, tauBy, smd.duneLengthX, smd.duneLengthY) < 0) {
-                    smd.duneLengthX *= -1;
-                    smd.duneLengthY *= -1;
-                }
-                final double dlSourceX = (predictedDuneLength * tauBx / Math.max(taub, 0.001) - smd.duneLengthX);
-                final double dlSourceY = (predictedDuneLength * tauBy / Math.max(taub, 0.001) - smd.duneLengthY);
-                smd.duneLengthX += dlSourceX * dhSource * dt * morphFactor;
-                smd.duneLengthY += dlSourceY * dhSource * dt * morphFactor;
             } else {
                 dhSource *= (1. + Math.abs(rZ)); // bei starker Bodenevolution schnellere Abnahme der Duehnenhoehe
                 smd.duneHeight += dhSource * dt * morphFactor;
                 smd.duneHeight = Math.max(smd.duneHeight, 0.);
-                final double actualDuneLength = Math.hypot(smd.duneLengthX, smd.duneLengthY);
-                final double newLength = actualDuneLength - (dhSource - taub * PhysicalParameters.KINVISCOSITY_WATER)
-                        * (predictedDuneLength - actualDuneLength) * dt * morphFactor; // Betrag von dhSource - deshalb -dhSource bei negativem dhSource
-                smd.duneLengthX = smd.duneLengthX / Math.max(actualDuneLength, 0.01) * newLength;
-                smd.duneLengthY = smd.duneLengthY / Math.max(actualDuneLength, 0.01) * newLength;
             }
             smd.duneHeight = min(smd.duneHeight, max(0., smd.zh - smd.z)); // kann nicht hoeher sein, als das ueber dem erodierbaren Horizont verfuegbare Meterial
             if (smd.duneHeight <= 0.) {
                 smd.duneHeight = 0.;
                 smd.duneLengthX = 0.;
                 smd.duneLengthY = 0.;
+            } else if (smd.bedload > 0. && taub > 1.E-10) {
+                // Laenge und Richtung der Duene passen sich in der Umbauzeit T an, in der das Geschiebe das Volumen der
+                // Duene (dreieckig, H * L / 2 je Laenge L) einmal umlagert: T = (1 - n) * H * L / (2 * q_b).
+                // Kleine Duenen folgen der Hoehe nahezu sofort, grosze traege; ohne Geschiebe bleibt die Duene liegen.
+                // Ziellaenge aus der aktuellen Hoehe (Steilheit 0.02), begrenzt durch die Wassertiefe (7.3 h, van Rijn)
+                final double predictedDuneLength = SedimentModel2DData.getDuneLength(smd.duneHeight, cmd.totaldepth);
+                final double rebuildTime = (1. - smd.porosity) * smd.duneHeight * predictedDuneLength / (2. * smd.bedload); // [s]
+                final double w = -Math.expm1(-dt * morphFactor / rebuildTime); // exakte Loesung der Relaxation, 0 < w <= 1
+                // umdrehen der Richtung, wenn notwendig
+                if (scalarProduct(tauBx, tauBy, smd.duneLengthX, smd.duneLengthY) < 0) {
+                    smd.duneLengthX *= -1;
+                    smd.duneLengthY *= -1;
+                }
+                smd.duneLengthX += w * (predictedDuneLength * tauBx / taub - smd.duneLengthX);
+                smd.duneLengthY += w * (predictedDuneLength * tauBy / taub - smd.duneLengthY);
             }
 
             if (withSoilModel3DData) {

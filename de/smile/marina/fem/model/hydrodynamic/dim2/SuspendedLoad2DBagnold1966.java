@@ -36,7 +36,7 @@ import de.smile.math.Function;
  * The concentration is calculated after Bagnold-Bailard-Ansatz
  *
  * @author Peter Milbradt
- * @version 4.5.2
+ * @version 4.12.6
  */
 public class SuspendedLoad2DBagnold1966 implements SuspendedLoad2DFormulation {
     /* Gueltigkeitsbereich 0.15mm < d50 < 1mm */
@@ -58,11 +58,14 @@ public class SuspendedLoad2DBagnold1966 implements SuspendedLoad2DFormulation {
         final CurrentModel2DData cmd = CurrentModel2DData.extract(dof);
         final double nonTotalepth = (cmd.totaldepth < CurrentModel2D.WATT) ? CurrentModel2D.WATT : cmd.totaldepth;
 
+        // Kornschubspannung fuer Bewegungsbeginn T, Geschiebeanteil e_b und Energieterm: die Energie der Duenenformrauheit
+        // wird im Leewirbel dissipiert und suspendiert kein Korn (Gesamtschubspannung ergab ~(u*/u*')^2 = 3.4-fache Konzentration)
         double tauB = smd.tauB;
         final WaveHYPModel2DData wmd = WaveHYPModel2DData.extract(dof);
         double c_wbreaking = 0;
         if (wmd != null) {
-            tauB += cmd.rho * PhysicalParameters.G / Math.max(Function.sqr(5.), Math.cbrt(nonTotalepth) * Function.sqr(Math.min(cmd.kst, CurrentModel2DData.Nikuradse2Strickler(2.5 * smd.d50)))) * wmd.bottomvelocity * wmd.bottomvelocity;
+            final double tauWave = cmd.rho * PhysicalParameters.G / Math.max(Function.sqr(5.), Math.cbrt(nonTotalepth) * Function.sqr(Math.min(cmd.kst, CurrentModel2DData.Nikuradse2Strickler(2.5 * smd.d50)))) * wmd.bottomvelocity * wmd.bottomvelocity;
+            tauB += tauWave;
             /* Einfluss des Wellenbrechens auf die Zunahme der Sedimentkonzentration */
             /* von mir in Anlehnung an die Turbulenzmodellierung nach Battjes */
             if (wmd.epsilon_b > 0.01)

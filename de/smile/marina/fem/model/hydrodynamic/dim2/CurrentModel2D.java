@@ -48,7 +48,7 @@ import javax.xml.bind.*;
  * and Coriolis force. This model uses finite element methods to solve the governing equations,
  * and it supports various boundary conditions and initial conditions.
  * 
- * @version 4.12.4
+ * @version 4.12.6
  * @author Peter Milbradt
  */
 public class CurrentModel2D extends SurfaceWaterModel {
@@ -1516,7 +1516,8 @@ public class CurrentModel2D extends SurfaceWaterModel {
         // minimaler Chezybeiwert wird zu 5 gesetzt
         if (nikuradse) {
 
-            double ks = Math.max(currentdata.ks, ks_grain_effective + ks_benthic + ks_dune); // in [m]
+            // Rauheiten addieren: Netzrauheit (ohne Duenen, mindestens Kornrauheit) + Bewuchs + Duenen
+            double ks = Math.max(currentdata.ks, ks_grain_effective) + ks_benthic + ks_dune; // in [m]
             // Schlammauflage
             if (fmuddata != null)
                 ks = Math.max(0., ks - fmuddata.thickness);
@@ -1527,16 +1528,19 @@ public class CurrentModel2D extends SurfaceWaterModel {
         } else {
 
             final double kst = (1.-fmudLambda) * currentdata.kst + fmudLambda * 60; // Erhoehung bei Schlammauflage auf sehr glatt 
-            double ks = ks_grain_effective+ks_benthic+ks_dune; // in [m]
+            // Rauheiten addieren: die Netzrauheit kst (ohne Duenen, mindestens Kornrauheit) wird in ks umgerechnet,
+            // Bewuchs und Duenen kommen hinzu; ohne Zusatzrauheit gilt kst unveraendert
+            double ksAdd = ks_benthic + ks_dune; // in [m]
             // Schlammauflage
             if (fmuddata != null)
-                ks = Math.max(0., ks - fmuddata.thickness);
+                ksAdd = Math.max(0., ksAdd - fmuddata.thickness);
+            double kstEff = kst;
+            if (ksAdd > 0.) {
+                final double ks = Math.max(CurrentModel2DData.Strickler2Nikuradse(kst, currentdata.totaldepth), ks_grain_effective) + ksAdd; // in [m]
+                kstEff = CurrentModel2DData.Nikuradse2Strickler(ks, currentdata.totaldepth);
+            }
             // Strickler
-                currentdata.bottomFrictionCoefficient += PhysicalParameters.G / Math.cbrt(depthForFriction) / Function
-                    .sqr(Math.min(kst, CurrentModel2DData.Nikuradse2Strickler(ks, currentdata.totaldepth)));
-            // double kst_skin = 26 * Math.pow(d50, 1./6.);
-            // double Chezy_skin = kst_skin * Math.pow(depthForFriction, 1./6.);
-            // currentdata.grainShearStress = PhysicalParameters.G / Function.sqr(Chezy_skin)*currentdata.cv; // * rho spaeter
+            currentdata.bottomFrictionCoefficient += PhysicalParameters.G / Math.cbrt(depthForFriction) / Function.sqr(kstEff);
         }
         currentdata.bottomFrictionCoefficient *= currentdata.cv; // * rho und Richtungsvektor der Geschwindigkeit spaeter
 

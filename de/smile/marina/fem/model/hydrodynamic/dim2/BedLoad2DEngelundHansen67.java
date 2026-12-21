@@ -38,7 +38,7 @@ import de.smile.math.Function;
  * Mittlere Flieszgeschwindigkeiten: 0.2 bis 1.9 m/s
  *
  * @author Peter Milbradt
- * @version 4.12.4
+ * @version 4.12.6
  */
 public class BedLoad2DEngelundHansen67 implements BedLoad2DFormulation {
     /* Gueltigkeitsbereich 0.15mm < d50 < 1mm */
@@ -46,7 +46,7 @@ public class BedLoad2DEngelundHansen67 implements BedLoad2DFormulation {
     private final static double dminTenth = dmin / 10.;
     @Override
     public String toString() {
-        return "Engelund & Hansen 1967 (not using CSF)";
+        return "Engelund & Hansen 1967 (bedload part by Engelund-Fredsoe partition, based on CSF)";
     }
     
     /** Die Transportformel nach Engelund-Hansen basiert auf Energiebetrachtungen
@@ -119,12 +119,10 @@ public class BedLoad2DEngelundHansen67 implements BedLoad2DFormulation {
                 
         if(tauB<1e-10) return smd.bedloadVector;
 
-        // Energie-basierter Bedload-Anteil
-        final double beta = 1.0; // physikalisch motiviert
-        double fBed = Math.exp(-beta * smd.wc / smd.uStar);
-
-        // Engelund-Hansen-Vorfaktor mit Korrektur
-        double prefactor = 0.05 * fBed;
+        // Engelund-Hansen-Vorfaktor; der Geschiebeanteil am Gesamttransport folgt allein aus der
+        // Engelund-Fredsoe-Aufteilung 1/(1+R) unten (kein zusaetzlicher Faktor exp(-wc/u*): ohne Herleitung und
+        // mit verkehrter Tendenz - grobes Korn verloere sein Geschiebe; der abgeschnittene Anteil ging verloren)
+        final double prefactor = 0.05;
 
         smd.bedload = prefactor * cmd.rho * cmd.cv * cmd.cv / tauB
                 * Math.pow(tauB / ((PhysicalParameters.RHO_SEDIM - cmd.rho) * PhysicalParameters.G * smd.d50),2.5)

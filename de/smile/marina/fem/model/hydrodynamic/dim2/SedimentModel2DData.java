@@ -32,7 +32,7 @@ import java.util.*;
 
 /**
  * @author Peter Milbradt
- * @version 4.12.5
+ * @version 4.12.6
  */
 public class SedimentModel2DData extends SedimentProperties implements ModelData {
 
@@ -42,7 +42,7 @@ public class SedimentModel2DData extends SedimentProperties implements ModelData
                  // angepasst
     double cv;
 
-    double uStar; // Schubgeschwindigkeit // toDo nutzen in Bagnold und EngelundHanden, so dass keine mehrfachberechnungen notwenidg werden
+    double uStar; // Schubgeschwindigkeit aus der Gesamtschubspannung (Korn + Form + Bewuchs) fuer die Suspensionsgroessen (Bagnold, Rouse-Zahl); tauB bleibt die Kornschubspannung
 
     public double tauB; // bed shear stress [N/m^2], set where u,v,cv are assigned
 
@@ -66,6 +66,9 @@ public class SedimentModel2DData extends SedimentProperties implements ModelData
     public double bottomslope = 1.;
     double _bottomslope = 0.; // temporary value
 
+    public double secI; // relaxierte Intensitaet der Sekundaerstroemung (Querkomponente von tau_extra) [N/m^2]
+    double _secRes; // temporaer: Advektionsterm u . grad secI
+    boolean _secWet; // temporaer: Knoten gehoert zu mindestens einem vollstaendig nassen Element
     double _tau_bx_extra, _tau_by_extra; // temporary for elementdependent extra parts of bottom shear stress (secondary flow)
     public double tau_bx_extra, tau_by_extra; // elementdependent extra parts of bottom shear stress (secondary flow), virtuelle Modellannahme - keine Ergebnisgroesse
 
@@ -596,6 +599,18 @@ public class SedimentModel2DData extends SedimentProperties implements ModelData
         return 36. * duneHight;
     }
 
+    /**
+     * Duenenlaenge: kleine (wachsende) Duenen mit der Steilheit H/L = 0.02, die Laenge geht mit der Hoehe gegen null;
+     * grosze Duenen durch die Wassertiefe begrenzt, L = 7.3 h (van Rijn 1984).
+     *
+     * @param duneHight  Duenenhoehe [m]
+     * @param totaldepth Wassertiefe [m]
+     * @return Duenenlaenge [m]
+     */
+    final public static double getDuneLength(double duneHight, double totaldepth) {
+        return Math.min(7.3 * Math.max(0., totaldepth), duneHight / 0.02);
+    }
+
     // dune length based on Flemming, B.W. 1988
     public static double getFlemmingDuneLength(double duneHight) {
         return 27.8 * Math.pow(duneHight, 1. / 0.8098);
@@ -705,6 +720,7 @@ public class SedimentModel2DData extends SedimentProperties implements ModelData
         rvalue.tauB = tauB;
         rvalue.tau_bx_extra = tau_bx_extra;
         rvalue.tau_by_extra = tau_by_extra;
+        rvalue.secI = secI;
 
         rvalue.bedload = bedload; // bedload sedimenttransport
         rvalue.bedloadVector = new double[] { bedloadVector[0], bedloadVector[1] };

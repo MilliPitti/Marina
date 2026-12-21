@@ -31,7 +31,7 @@ import javax.vecmath.*;
 
 /**
  * @author Peter Milbradt
- * @version 4.12.2
+ * @version 4.12.6
  */
 public class QSteuerung implements ScalarFunction1d {
 
@@ -104,31 +104,10 @@ public class QSteuerung implements ScalarFunction1d {
                     h_mean += cdata.eta;
                     n++;
                 }
-                // for (FElement elem : dof.getFElements()) { // Peter 20.03.25 auskommentiert
-                // // Instabil am Q Einlaufrand
-                // for (int ll = 0; ll < 3; ll++) {
-                // if (elem.getDOF(ll) == dof) {
-                // for (int ii = 0; ii < 3; ii++) {
-                // int jtmp = elem.getDOF((ll + ii) % 3).number;
-                // SurfaceWaterModelData cdata =
-                // SurfaceWaterModelData.extract(sysdat.getDOF(jtmp));
-                // if (cdata.totaldepth > WATT) {
-                // h_mean += cdata.eta;
-                // n++;
-                // }
-                // }
-                // break;
-                // }
-                // }
-                // }
             }
             if (n > 0) { /** todo hier gibt es noch Optimierungspotential */
                 h_mean /= n;
-                // h_mean =
-                // Math.max(h_mean,zmin+Math.max(WATT,Math.abs(qzeitreihe.getValue(t))/(Math.sqrt(PhysicalParameters.G
-                // * 20 *WATT)*s))); // 20.05.2025 auskommentiert
-            } else { // alle Knoten der RB haben Tiefe = 0, falls Q != 0 so muss der wasserspiegel
-                     // angehoben werden!!
+            } else { // alle Knoten der RB haben Tiefe = 0, falls Q != 0 so muss der wasserspiegel angehoben werden!!
                 h_mean = zmin + Math.max(WATT,
                         Math.abs(qzeitreihe.getValue(t)) / (Math.sqrt(PhysicalParameters.G * 10 * WATT) * s));
             }
@@ -199,8 +178,7 @@ public class QSteuerung implements ScalarFunction1d {
         }
     }
 
-    // Funktion zum Berechnen einer Geschwindigkeitsverteilung (abhaengig vom
-    // uebergebenen Qein)
+    // Funktion zum Berechnen einer Geschwindigkeitsverteilung (abhaengig vom uebergebenen Qein)
     private DiscretScalarFunction1d berechneVvorh(double Qin) {
         double vm = Qin / A;
         // Berechnung von vm und vmax
@@ -209,15 +187,20 @@ public class QSteuerung implements ScalarFunction1d {
         // Berechnung der maximalen Wassertiefe, wo vmax angenommen wird
         double dmax = d.getmax()[1];
 
-        // Berechnung der Geschwindigkeitsverteilung
+        // Berechnung der Geschwindigkeitsverteilung: Normalabfluss nach Manning-Strickler, v ~ h^(2/3) (q ~ h^(5/3));
+        // Keine Sonderregel v = 0 an den Endknoten: an trockenen Endknoten (h = 0) folgt v = 0 aus
+        // der Verteilung; endet der Querschnitt im Nassen, erzeugte v = 0 dort einen Staupunkt mit Rueckstroemung.
+        // Knoten an geschlossenen Kanten erhalten u = v = 0 (no-slip, generateClosedBoundCond), das die Q-Randbedingung
+        // ueberschreibt -> dort v = 0, damit der Durchfluss nur auf die tatsaechlich durchstroemten Knoten verteilt wird
         int anz = z.getSizeOfValues();
         double[][] vfeld = new double[2][anz];
         for (int i = 0; i < anz; i++) {
             vfeld[0][i] = z.getValueAt(i)[0]; // s-Koordinate
-            if (i == 0 || i == anz - 1)
+            final SurfaceWaterModelData swd = SurfaceWaterModelData.extract(sysdat.getDOF(knotennummern[i]));
+            if (dmax <= 0. || (swd != null && swd.closedBoundary))
                 vfeld[1][i] = 0.0;
             else
-                vfeld[1][i] = vmax * d.getValueAt(i)[1] / dmax;
+                vfeld[1][i] = vmax * Math.cbrt(Math.pow(d.getValueAt(i)[1] / dmax, 2.));
         }
         return new DiscretScalarFunction1d(vfeld);
     }

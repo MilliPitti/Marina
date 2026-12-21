@@ -40,25 +40,33 @@ import java.util.logging.Logger;
 public class SedimentProperties implements Cloneable, MetricPoint<SedimentProperties>, LinearPoint<SedimentProperties> {
     public static enum CriticalShieldsFunction {
         /** Classic
-         * SHIELDS (1936) gilt fuer Korngroeszen zwischen 0.1 bis 5 mm
+         * Shields-Kurve in der Parametrisierung nach van Rijn (1984) ueber den dimensionslosen Korndurchmesser D*:
+         * 0.24/D* (D* < 4), 0.14 D*^-0.64 (4..10), 0.04 D*^-0.1 (10..20), 0.013 D*^0.29 (20..150), 0.055 (D* > 150).
+         * Abgewandelt: unterhalb D* = 4 werden 0.109 D*^-0.5 und 0.218/D* (begrenzt bei D* = 1.66) verwendet. Die
+         * Stueckgrenzen liegen in den Schnittpunkten der benachbarten Kurvenstuecke, damit die Funktion stetig ist
+         * (van Rijn springt an den Grenzen um bis zu 4.5 %):
+         * 4: 0.218/D* = 0.109 D*^-0.5, 5.9764 = (0.14/0.109)^(1/0.14), 10.1750 = (0.14/0.04)^(1/0.54),
+         * 17.8477 = (0.04/0.013)^(1/0.39), 144.5662 = (0.055/0.013)^(1/0.29)
+         * van Rijn, L.C. (1984a): Sediment transport, part I: Bed Load Transport. In: Journal of Hydraulic
+         * Engineering, Vol. 110, No. 10, pp. 1431-1456
          */
         Shields((Double D1) -> {
             if (D1 <= 1.66) {
-                return 0.131325301;
+                return 0.13132530120481928; // = 0.218 / 1.66
             }
-            if (D1 > 1.66 && D1 <= 4.) {
+            if (D1 <= 4.) {
                 return 0.218 / D1;
             }
-            if (D1 > 4. && D1 <= 6.) {
+            if (D1 <= 5.9763985989992285) {
                 return 0.109 * Math.pow(D1, -0.5);
             }
-            if (D1 > 6. && D1 <= 10.) {
+            if (D1 <= 10.17497651420313) {
                 return 0.14 * Math.pow(D1, -0.64);
             }
-            if (D1 > 10. && D1 <= 18.) {
+            if (D1 <= 17.847653494585362) {
                 return 0.04 * Math.pow(D1, -0.1);
             }
-            if (D1 > 18. && D1 <= 145.) {
+            if (D1 <= 144.56617152204674) {
                 return 0.013 * Math.pow(D1, 0.29);
             }
             return 0.055;
@@ -90,27 +98,28 @@ public class SedimentProperties implements Cloneable, MetricPoint<SedimentProper
          * Angepasste kritische Shieldsspannung nach Knoroz Gladkow/Soehngen:
          * Modellierung des Geschiebetransports mit unterschiedlicher
          * Korngroesse in Fluessen (BAW-Karlsruhe)
+         * Wie Shields (Classic) mit stetigen Stueckgrenzen, ab D* = 25 konstant 0.013 * 25^0.29.
          */
         Knoroz((Double D1) -> {
             if (D1 <= 1.66) {
-                return 0.131325301;
+                return 0.13132530120481928; // = 0.218 / 1.66
             }
-            if (D1 > 1.66 && D1 <= 4.) {
+            if (D1 <= 4.) {
                 return 0.218 / D1;
             }
-            if (D1 > 4. && D1 <= 6.) {
+            if (D1 <= 5.9763985989992285) {
                 return 0.109 * Math.pow(D1, -0.5);
             }
-            if (D1 > 6. && D1 <= 10.) {
+            if (D1 <= 10.17497651420313) {
                 return 0.14 * Math.pow(D1, -0.64);
             }
-            if (D1 > 10. && D1 <= 18.) {
+            if (D1 <= 17.847653494585362) {
                 return 0.04 * Math.pow(D1, -0.1);
             }
-            if (D1 > 18. && D1 <= 25.) {
+            if (D1 <= 25.) {
                 return 0.013 * Math.pow(D1, 0.29);
             }
-            return 0.033063282;
+            return 0.03306328150936047; // = 0.013 * 25^0.29
         }),
         /**
          * kritische Schubspannung nach Julien 2001 

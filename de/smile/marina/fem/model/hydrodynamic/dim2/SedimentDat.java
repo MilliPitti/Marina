@@ -214,7 +214,7 @@ public class SedimentDat {
                     } // Ist eine konstante Korngroessenverteilung gegeben ?
                     else if (sedimentTransportModel2DConfig.getGrainSize().getSorting().getConstant() != null) {
                         initalSorting = sedimentTransportModel2DConfig.getGrainSize().getSorting().getConstant();
-//                        System.out.println("\tconstant inital Sorting = " + initalSorting + " []");
+//                        System.out.println("\tconstant inital Sorting = " + initalSorting + " [mm]");
                     }
                 }
             }

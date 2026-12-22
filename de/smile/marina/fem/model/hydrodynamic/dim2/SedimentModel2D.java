@@ -318,9 +318,9 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
         } else if (sedimentdat.singleSSPFileName == null) {
             final boolean initalSortingIsNaN = Double.isNaN(sedimentdat.initalSorting);
             if (!initalSortingIsNaN)
-                System.out.println("\tGlobal initalSorting = " + sedimentdat.initalSorting);
+                System.out.println("\tGlobal initalSorting = " + sedimentdat.initalSorting + " [mm]");
             else
-                System.out.println("\tGlobal initalSorting = 1");
+                System.out.println("\tGlobal initalSorting = 1 [mm]");
             for (DOF dof : fenet.getDOFs()) {
                 if (!initalSortingIsNaN)
                     SedimentModel2DData.extract(dof).initialSorting = sedimentdat.initalSorting;
@@ -1367,9 +1367,6 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
             // Sedimentmodell auf dem CurrentModel3D, ist das Verschwenken der
             // bodennahen Stroemung dort bereits simuliert -> tau_b*_extra bleibt 0)
             // ----------------------------------------------------------------
-            double local_tau_bx_extra = 0.;
-            double local_tau_by_extra = 0.;
-
             if (!basedOnCurrentModel3D && eleCurrentData.iwatt == 0) {
                 // Gradienten des Geschwindigkeitsfeldes im Element fuer die Stromlinienkruemmung
                 double dudx = 0., dudy = 0., dvdx = 0., dvdy = 0.;
@@ -1400,10 +1397,12 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
                         // |u|^3 * kappa_s = u^2 dv/dx - u v (du/dx - dv/dy) - v^2 du/dy, I_e ~ h |u| / R_s
                         final double coeff = beta * r / (cv * cv) * cmd.totaldepth
                                 * (-(cmd.u * cmd.u * dvdx - cmd.u * cmd.v * (dudx - dvdy) - cmd.v * cmd.v * dudy));
-                        // Elementmittel der drei Knotenbeitraege (ele.area / 3.): die Summe geht an alle drei Knoten und wird dort
-                        // durch die Summe der Elementflaechen geteilt -> flaechengewichtetes Knotenmittel
-                        local_tau_bx_extra -= coeff * (-cmd.v) * ele.area / 3.;
-                        local_tau_by_extra -= coeff * (+cmd.u) * ele.area / 3.;
+                        // jeder Knoten erhaelt seinen eigenen Wert: am Knoten wird durch die Summe der Elementflaechen
+                        // geteilt -> flaechengewichtetes Mittel ueber die angrenzenden Elemente
+                        synchronized (smd) {
+                            smd._tau_bx_extra -= coeff * (-cmd.v) * ele.area;
+                            smd._tau_by_extra -= coeff * (+cmd.u) * ele.area;
+                        }
                     }
                 }
 
@@ -1423,8 +1422,6 @@ public class SedimentModel2D extends TimeDependentFEApproximation implements FEM
                     final double uGradN = u_mean * koeffmat[j][1] + v_mean * koeffmat[j][2];
                     final double secRes = (uGradI / 3. + sd * uGradN * uGradI) * ele.area;
                     synchronized (smd) {
-                        smd._tau_bx_extra += local_tau_bx_extra;
-                        smd._tau_by_extra += local_tau_by_extra;
                         smd._secRes += secRes;
                         smd._secWet = true;
                     }

@@ -32,7 +32,7 @@ import java.util.*;
 
 /**
  * @author Peter Milbradt
- * @version 4.12.6
+ * @version 4.12.7
  */
 public class SedimentModel2DData extends SedimentProperties implements ModelData {
 
@@ -66,11 +66,15 @@ public class SedimentModel2DData extends SedimentProperties implements ModelData
     public double bottomslope = 1.;
     double _bottomslope = 0.; // temporary value
 
-    public double secI; // relaxierte Intensitaet der Sekundaerstroemung (Querkomponente von tau_extra) [N/m^2]
-    double _secRes; // temporaer: Advektionsterm u . grad secI
+    /** Vorzeichenbehaftete Spiralintensitaet I = ∫v_n(σ)dσ [m/s]. */
+    public double secI;
+    double _secIe; // temporaer: flaechengemittelte Gleichgewichtsintensitaet I_e [m^3/s]
+    double _secRes; // temporaer: Advektionsterm u . grad(I) [m^2/s]
+    double _secDiffRes; // temporaer: (1/h) div(h D grad(I)) [m^2/s]
     boolean _secWet; // temporaer: Knoten gehoert zu mindestens einem vollstaendig nassen Element
-    double _tau_bx_extra, _tau_by_extra; // temporary for elementdependent extra parts of bottom shear stress (secondary flow)
-    public double tau_bx_extra, tau_by_extra; // elementdependent extra parts of bottom shear stress (secondary flow), virtuelle Modellannahme - keine Ergebnisgroesse
+    // Kinematische Zusatzschubspannung [m^2/s^2]. CurrentModel2D multipliziert
+    // erst beim Ablegen in tauB mit rho und erhaelt damit [N/m^2].
+    public double tau_bx_extra, tau_by_extra;
 
     public double z; // [m] Lage des Gewaesserbodens als Tiefe
     double dzdt;
@@ -87,11 +91,6 @@ public class SedimentModel2DData extends SedimentProperties implements ModelData
     double lambda = 1.; // increasing factor depending on not erodible bottom
     double d50init = 0.42E-3;
 
-    // double suspendedGrainSize = 0.42E-3;
-    // double suspendedWc = getWC(suspendedGrainSize);
-    // double suspendedD = suspendedGrainSize *
-    // Math.pow(PhysicalParameters.G*(PhysicalParameters.RHO_SEDIM-PhysicalParameters.RHO_WATER)/PhysicalParameters.RHO_WATER/(PhysicalParameters.KINVISCOSITY_WATER*PhysicalParameters.KINVISCOSITY_WATER),1./3.);
-    // // dimensionsloser Teichendurchmesser
     // boudary conditions
     ScalarFunction1d bconc; // boundary condition for sediment concenration
     ScalarFunction1d bz; // boundary condition for bottom
@@ -101,11 +100,19 @@ public class SedimentModel2DData extends SedimentProperties implements ModelData
     double tau_cr = CSF * (PhysicalParameters.RHO_SEDIM - PhysicalParameters.RHO_WATER)
             * PhysicalParameters.G * d50;
     double rC;
-    double rd50;
+    // Horizontaler diffusionsbedingter Anteil des Konzentrationsresiduums. Er wird
+    // getrennt gehalten, damit sein Beitrag zum Schwebstoffspeicher in der
+    // Exnergleichung mit dem diffusen Fluss -h*D*grad(C) gepaart werden kann.
+    double rCDiffusion;
+    // Unextrapoliertes Residuum des vorigen Schritts fuer Adams-Bashforth sowie der bereits in
+    // C eingerechnete Diffusionsanteil. Letzterer wird im Folgeschritt aus dem
+    // Speicherterm h*C entfernt; das entspricht der Divergenz des diffusen
+    // Schwebstoffflusses in der totalen Exnerbilanz.
+    double previousCDiffusionRate;
+    double appliedCDiffusionRate;
     double rZTransport; // for Transport
     double rZCorrect; // for Diffusion
     double dzCdt;
-    double dd50dt;
 
     double duneHeight = 0;
     double duneLengthX = 0;
@@ -711,6 +718,9 @@ public class SedimentModel2DData extends SedimentProperties implements ModelData
         rvalue.sC = sC; // depth-averaged suspended sediment concentration [m^3/m^3]
         rvalue.sedimentSource = sedimentSource;
         rvalue.dsCdt = dsCdt;
+        rvalue.rCDiffusion = rCDiffusion;
+        rvalue.previousCDiffusionRate = previousCDiffusionRate;
+        rvalue.appliedCDiffusionRate = appliedCDiffusionRate;
 
         rvalue.qsx = qsx;
         rvalue.qsy = qsy; // suspended sediment transport per unit width [m^2/s], qs = sC * u * totaldepth

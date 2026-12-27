@@ -287,7 +287,12 @@ public class CurrentModel2DData extends SurfaceWaterModelData {
             final double scale = Math.sqrt(cv2max / cv2);   // cv2 > cv2max >= 0, also keine Division durch 0
             this.u *= scale;
             this.v *= scale;
+            this.cv = Math.sqrt(cv2max);
+        } else {
+            this.cv = Math.sqrt(cv2);
         }
+        // cv immer konsistent zu u, v halten: alle Geschwindigkeitsaenderungen (Zeitschritt, Pfuetzen,
+        // setBottomLevel aus dem Sedimentmodell) laufen ueber setWaterLevel -> limitVelocity
     }
 
     synchronized final void setWaterLevel_synchronized(double h) {  // synchronized notwendig in setBoundaryCondition, da beim glaetten der Wasserspiegellagen an Raendern auch benachbarte Knotenwerte veraendert werden

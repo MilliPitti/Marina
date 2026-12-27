@@ -48,7 +48,7 @@ import javax.xml.bind.*;
  * and Coriolis force. This model uses finite element methods to solve the governing equations,
  * and it supports various boundary conditions and initial conditions.
  * 
- * @version 4.12.6
+ * @version 4.12.7
  * @author Peter Milbradt
  */
 public class CurrentModel2D extends SurfaceWaterModel {
@@ -1161,23 +1161,26 @@ public class CurrentModel2D extends SurfaceWaterModel {
                 rH[j] = -ele.area * terms_eta[j] / 3. + ((xchg[j] > 0.) ? xscale * xchg[j] : xchg[j]);
             }
 
+            // Impulsdiffusion (1/h) div(h nu grad(u)) in konservativer Form: Elementmitteltiefe depth_mean im
+            // Fluss, Knotentiefe im Nenner, daher kein advektionsartiger Korrekturterm (1/h) grad(h).nu grad(u).
+            // h*u-erhaltend in voll nassen Elementen; in teilnassen Elementen (h < WATT) heben sich Knotentiefe
+            // und max(h, WATT) nicht auf, der Term wirkt dort wie eine Uferreibung.
             for (int j = 0; j < 3; j++) {
 
                 final CurrentModel2DData cmd = cmds[j];
                 final double wlambda = (flood > cmd.wlambda ? flood : cmd.wlambda);
+                final double diffusionDepthRatio = depth_mean / Math.max(cmd.totaldepth, CurrentModel2D.WATT);
 
                 // Fehlerkorrektur durchfuehren
                 double result_U_i = -tau_cur * (  koeffmat[j][1] * u_mean * cureq2_mean
                                                 + koeffmat[j][1] * PhysicalParameters.G * cureq1_mean
                                                 + koeffmat[j][2] * v_mean * cureq2_mean) * ele.area;
-                        result_U_i -=  (koeffmat[j][1] * astx * udx + koeffmat[j][2] * asty * udy) * wlambda * ele.area
-                                        - 1./3. * (1. / Math.max(cmd.totaldepth,CurrentModel2D.WATT)) * (depthdx * astx * udx + depthdy * asty * udy) * wlambda * ele.area;
+                        result_U_i -= diffusionDepthRatio * (koeffmat[j][1] * astx * udx + koeffmat[j][2] * asty * udy) * wlambda * ele.area;
 
                 double result_V_i = -tau_cur * (  koeffmat[j][1] * u_mean * cureq3_mean
                                                 + koeffmat[j][2] * PhysicalParameters.G * cureq1_mean
                                                 + koeffmat[j][2] * v_mean * cureq3_mean) * ele.area;
-                        result_V_i -=  (koeffmat[j][1] * astx * vdx + koeffmat[j][2] * asty * vdy) * wlambda * ele.area
-                                        - 1./3. * (1. / Math.max(cmd.totaldepth,CurrentModel2D.WATT)) * (depthdx * astx * vdx + depthdy * asty * vdy) * wlambda * ele.area;
+                        result_V_i -= diffusionDepthRatio * (koeffmat[j][1] * astx * vdx + koeffmat[j][2] * asty * vdy) * wlambda * ele.area;
 
                 final double result_H_i = rH[j];   // Kontinuitaet: SUPG- und Galerkin-Anteil mit gl-Gewichtung, siehe oben
 
